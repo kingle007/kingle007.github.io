@@ -2,8 +2,8 @@
 window.QZ_REVOKED = {
   "p": {
     "v": 1,
-    "updated": 1797989390073,
+    "updated": 1798616402113,
     "ids": []
   },
-  "s": "WXYnYmecnvA5yWNcCdCXE9ubOgwFC9HgJDo/U9jDT0sai2GOPx9XJz5jk1JaNUJfdrbPNSkthLHRj7iXdlT0CQ=="
+  "s": "iPoA39Bvey6kJtVkZkAv1T/RzQgt9MN7bGQTiI8/P/wW2Dq6B1AnVB46HOV6kGMejTADQaitzrZLm+HaTgqqBQ=="
 };

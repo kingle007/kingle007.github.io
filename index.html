@@ -888,7 +888,10 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
     if (raw.length !== 105 && raw.length !== 111) return { err: "激活码不完整（应是 145 或 153 个字符，当前 " + (txt.length) + "）" };
     var bound = raw.length === 111;
     var payload = raw.slice(0, bound ? 47 : 41), sig = raw.slice(bound ? 47 : 41);
-    if (payload[0] !== 1) return { err: "激活码版本不支持，请更新软件" };
+    /* ver=1：普通码（首次联网激活绑定设备）或预绑定码（payload 47 字节带设备标识）；
+       ver=2：不绑定设备码（payload 41 字节，任何设备都可直接激活） */
+    var ver = payload[0];
+    if (ver !== 1 && ver !== 2) return { err: "激活码版本不支持，请更新软件" };
     if (!global.nacl || !global.nacl.sign) return { err: "验签组件未加载，请更新到最新版" };
     var pkB64 = global.QZ_PUBKEY;
     if (!pkB64) return { err: "缺少公钥，请更新到最新版" };
@@ -899,7 +902,7 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
     var cid = "", i, devHex = "", keyOff = bound ? 15 : 9;
     for (i = 5; i < 9; i++) cid += ("0" + payload[i].toString(16)).slice(-2);
     if (bound) for (i = 9; i < 15; i++) devHex += ("0" + payload[i].toString(16)).slice(-2);
-    return { ok: true, key: bytesToB64(payload.slice(keyOff, keyOff + 32)), codeId: cid, expDay: expDay, dev: devHex };
+    return { ok: true, key: bytesToB64(payload.slice(keyOff, keyOff + 32)), codeId: cid, expDay: expDay, dev: devHex, unbound: ver === 2 };
   }
 
   /* 黑名单：静态托管上的 revoked.js，用 <script> 加载以绕开 file:// 的跨域限制 */
@@ -1000,6 +1003,8 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
     if (licExpired(r.expDay)) return Promise.resolve({ ok: false, msg: "该激活码已于 " + licExpText(r.expDay) + " 到期" });
     return pullRevoked().then(function () {
       if (licBlocked(r.codeId)) return { ok: false, msg: "该激活码已被作废，请联系发码方" };
+      /* 不绑定设备的码：跳过联网登记，任何设备可直接激活 */
+      if (r.unbound) return doActivate(code, r);
       if (r.dev) {
         var myDev = deviceId().slice(0, 12);
         if (myDev !== r.dev) return { ok: false, msg: "这个激活码绑定的是另一台设备（本机 " + myDev + "），请联系发码方" };
