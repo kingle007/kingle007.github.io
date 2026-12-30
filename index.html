@@ -2407,12 +2407,12 @@ function switchView(v){
 $("btnFav").onclick = function(){
   var q = state.cur; if (!q) return;
   var it = PROG[q.qid] || {}; it.fav = !it.fav; PROG[q.qid] = it; saveProgress(PROG);
-  syncMarks(); refreshHeader();
+  syncMarks(); updatePoolMeta(); renderQNav(); syncPrevBtn(); refreshHeader();
 };
 $("btnDoubt").onclick = function(){
   var q = state.cur; if (!q) return;
   var it = PROG[q.qid] || {}; it.doubt = !it.doubt; PROG[q.qid] = it; saveProgress(PROG);
-  syncMarks(); refreshHeader();
+  syncMarks(); updatePoolMeta(); renderQNav(); syncPrevBtn(); refreshHeader();
 };
 var qMarkBar = $("qMarkBar");
 if (qMarkBar) qMarkBar.addEventListener("click", function(e){
@@ -2423,12 +2423,16 @@ if (qMarkBar) qMarkBar.addEventListener("click", function(e){
   var it = PROG[q.qid] || {};
   if (it.diff === val) delete it.diff; else it.diff = val;
   PROG[q.qid] = it; saveProgress(PROG);
-  syncMarks(); renderQNav(); syncPrevBtn(); refreshHeader();
+  syncMarks(); updatePoolMeta(); renderQNav(); syncPrevBtn(); refreshHeader();
   if (it.diff === "easy"){
     var h = $("qHint");
     if (h) h.textContent = "已标为简单，后续刷题会自动跳过；可在左侧「已标简单」里随时改回";
   }
 });
+function updatePoolMeta(){
+  var pp = pool(), qp = $("qPos");
+  if (qp) qp.textContent = pp.length ? ("可选 " + pp.length + " 题") : "无题";
+}
 function syncMarks(){
   var q = state.cur, it = q ? (PROG[q.qid] || {}) : {};
   var bar = $("qMarkBar"); if (bar) bar.hidden = !q;
