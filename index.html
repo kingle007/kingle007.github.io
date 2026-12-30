@@ -669,7 +669,8 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
   "use strict";
 
   var K_DEV = "qz_dev", K_KEY = "qz_key", K_OK = "qz_ok",
-      K_CODE = "qz_lic", K_CID = "qz_cid", K_EXP = "qz_exp", K_REVU = "qz_revu";
+      K_CODE = "qz_lic", K_CID = "qz_cid", K_EXP = "qz_exp", K_REVU = "qz_revu", K_CHK = "qz_chk";
+  var OFFLINE_GRACE_MS = 7 * 86400000; // 断网最多可用 7 天；超时需联网重新输入激活码校验
 
   /* ---------------- 离线激活 ---------------- */
   /* 作废名单始终从腾讯云静态托管读取：授权后台作废后立即生效（含 GitHub Pages 的 iPhone 网页版）；
@@ -679,7 +680,7 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
   var LIC_API = "https://tikufuwu-d4glch2hxd0cfd9be.service.tcloudbase.com/api/lic/activate";
   var LIC_EPOCH = Date.UTC(2026, 0, 1) / 86400000;   // 与服务端签发口径一致
   var LIC_PERM = 0xffffffff;
-  var revuCache = null, revuAt = 0, revuPulling = false;
+  var revuCache = null, revuAt = 0, revuPulling = false, revuOk = false;
 
   /* ---------------- AES-256（仅加密方向，用于 CTR keystream） ---------------- */
   var SBOX = (function () {
@@ -806,7 +807,7 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
   // iOS 把网页「添加到主屏幕」后，部分系统版本会清掉 localStorage，
   // 表现就是关掉再打开要重新激活、设备号每次变新。
   // 这里把关键字段同时写一份到 Cookie（有效期 30 天），任一渠道还在就能免重激活。
-  var COOKIE_KEYS = { qz_lic: 1, qz_key: 1, qz_ok: 1, qz_dev: 1, qz_cid: 1, qz_exp: 1 };
+  var COOKIE_KEYS = { qz_lic: 1, qz_key: 1, qz_ok: 1, qz_dev: 1, qz_cid: 1, qz_exp: 1, qz_chk: 1 };
   function ckGet(k) {
     try {
       var m = document.cookie.match(new RegExp("(?:^|; )" + k + "=([^;]*)"));
@@ -920,34 +921,58 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
     return { ok: true, key: bytesToB64(payload.slice(keyOff, keyOff + 32)), codeId: cid, expDay: expDay, dev: devHex, unbound: ver === 2 };
   }
 
-  /* 黑名单：静态托管上的 revoked.js，用 <script> 加载以绕开 file:// 的跨域限制 */
+  /* 黑名单：静态托管上的 revoked.js，用 <script> 加载以绕开 file:// 的跨域限制。
+     只有成功加载并验签通过才算 revuOk=true，并刷新「最近一次联网校验时间」qz_chk；
+     断网/加载失败时 revuOk=false，由调用方按 7 天离线宽限期判断是否强制重新激活。 */
   function pullRevoked() {
     return new Promise(function (resolve) {
-      if (typeof document === "undefined") { resolve(revuCache); return; }
+      revuOk = false;
+      if (typeof document === "undefined") {
+        if (revuCache) revuOk = true;
+        resolve(revuCache);
+        return;
+      }
+      // 浏览器明确离线时不空等 4 秒，直接走离线宽限期判断
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        resolve(revuCache);
+        return;
+      }
       var s = document.createElement("script"), done = false;
-      function fin(v) {
+      function fin(v, ok) {
         if (done) return;
         done = true;
         try { if (s.parentNode) s.parentNode.removeChild(s); } catch (e) {}
-        if (v) { revuCache = v; revuAt = Date.now(); ls(K_REVU, String(revuAt)); }
+        if (ok && v && v.ids) {
+          revuCache = v; revuAt = Date.now(); revuOk = true;
+          ls(K_REVU, String(revuAt));
+          ls(K_CHK, String(Date.now()));
+        }
         resolve(v || revuCache);
       }
-      setTimeout(function () { fin(null); }, 4000);
+      setTimeout(function () { fin(null, false); }, 4000);
       s.onload = function () {
         var obj = global.QZ_REVOKED;
-        if (!obj || !obj.p || !obj.s) { fin(null); return; }
+        if (!obj || !obj.p || !obj.s) { fin(null, false); return; }
         var p = null;
         try {
           var okSig = global.nacl && global.nacl.sign &&
             global.nacl.sign.detached.verify(utf8ToBytes(JSON.stringify(obj.p)), b64ToBytes(obj.s), b64ToBytes(global.QZ_PUBKEY || ""));
           p = okSig ? obj.p : null;
         } catch (e) { p = null; }
-        fin(p);
+        fin(p, !!p);
       };
-      s.onerror = function () { fin(null); };
+      s.onerror = function () { fin(null, false); };
       s.src = STATIC_BASE + "/revoked.js?t=" + Date.now();
       (document.head || document.documentElement).appendChild(s);
     });
+  }
+
+  function clearLocalAuth() {
+    ls(K_CODE, null); ls(K_CID, null); ls(K_EXP, null); ls(K_KEY, null); ls(K_OK, null);
+  }
+  function offlineGraceExpired() {
+    var last = Number(ls(K_CHK) || 0);
+    return !last || !isFinite(last) || (Date.now() - last > OFFLINE_GRACE_MS);
   }
 
   function licBlocked(codeId) {
@@ -1026,6 +1051,7 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
         return { ok: false, msg: "该激活码已于 " + licExpText(d.expDay) + " 到期" };
       }
       return pullRevoked().then(function () {
+        if (!revuOk) return { ok: false, msg: "无法完成联网授权校验，请检查网络后重试" };
         if (licBlocked(d.codeId)) return { ok: false, msg: "该激活码已被作废，请联系发码方" };
         return doActivate(sc, { key: d.key, expDay: d.expDay, codeId: d.codeId });
       });
@@ -1042,6 +1068,7 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
     if (r.err) return Promise.resolve({ ok: false, msg: r.err });
     if (licExpired(r.expDay)) return Promise.resolve({ ok: false, msg: "该激活码已于 " + licExpText(r.expDay) + " 到期" });
     return pullRevoked().then(function () {
+      if (!revuOk) return { ok: false, msg: "首次激活需要联网校验授权，请检查网络后重试" };
       if (licBlocked(r.codeId)) return { ok: false, msg: "该激活码已被作废，请联系发码方" };
       /* 不绑定设备的码：跳过联网登记，任何设备可直接激活 */
       if (r.unbound) return doActivate(code, r);
@@ -1081,7 +1108,7 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
       '<button id="qz-go" style="width:100%;margin-top:18px;padding:12px;border:0;border-radius:8px;background:linear-gradient(135deg,#2F6BC4,#1C4A93);color:#fff;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer">激活</button>',
       '<div id="qz-msg" style="min-height:18px;margin-top:12px;font-size:12.5px;line-height:1.6;color:#A63A32"></div>',
       '<div style="margin-top:26px;padding-top:14px;border-top:1px solid #DAD7CD;font-size:11.5px;line-height:1.7;color:#6B6F6A">',
-      "  第一次激活需要联网，系统会把激活码绑到这台设备（不绑定设备的码除外）；换设备请联系发码方解绑后再激活。<br>激活成功后授权和题库会存在本机，之后没网也能继续刷题。<br>本机设备标识：<span id=\"qz-devtag\" style=\"font-family:ui-monospace,monospace;font-size:12.5px;color:#1F2421\"></span><a id=\"qz-copydev\" href=\"javascript:void 0\" style=\"color:#2F6BC4;text-decoration:none;margin-left:8px\">复制</a>",
+      "  第一次激活需要联网，系统会把激活码绑到这台设备（不绑定设备的码除外）；换设备请联系发码方解绑后再激活。<br>激活成功后授权和题库会存在本机，没网也能继续刷题；但连续 7 天未联网校验会自动退出，需联网重新输入激活码。<br>本机设备标识：<span id=\"qz-devtag\" style=\"font-family:ui-monospace,monospace;font-size:12.5px;color:#1F2421\"></span><a id=\"qz-copydev\" href=\"javascript:void 0\" style=\"color:#2F6BC4;text-decoration:none;margin-left:8px\">复制</a>",
       "</div>",
       '<div style="margin-top:10px;font-size:11.5px"><a id="qz-reset" href="javascript:void 0" style="color:#6B6F6A;text-decoration:underline">本机授权异常？点此重置本机授权</a></div>',
       "</div>"
@@ -1199,8 +1226,14 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
         }
         showGate("正在校验授权…", false);
         pullRevoked().then(function () {
+          if (!revuOk && offlineGraceExpired()) {
+            clearLocalAuth();
+            showGate("超过 7 天未联网验证授权，已自动退出；请联网后重新输入激活码", true);
+            reject(new Error("offline grace expired"));
+            return;
+          }
           if (licBlocked(scCid)) {
-            ls(K_CODE, null); ls(K_KEY, null); ls(K_CID, null); ls(K_EXP, null); ls(K_OK, null);
+            clearLocalAuth();
             showGate("该激活码已被作废，请联系发码方", true);
             reject(new Error("revoked"));
             return;
@@ -1221,8 +1254,14 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
       }
       showGate("正在校验授权…", false);
       pullRevoked().then(function () {
+        if (!revuOk && offlineGraceExpired()) {
+          clearLocalAuth();
+          showGate("超过 7 天未联网验证授权，已自动退出；请联网后重新输入激活码", true);
+          reject(new Error("offline grace expired"));
+          return;
+        }
         if (licBlocked(lr.codeId)) {
-          ls(K_CODE, null); ls(K_KEY, null);
+          clearLocalAuth();
           showGate("该激活码已被作废，请联系发码方", true);
           reject(new Error("revoked"));
           return;
