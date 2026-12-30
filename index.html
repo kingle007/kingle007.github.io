@@ -162,7 +162,7 @@ body.on-home aside{display:none}
 .search input{border:none;outline:none;flex:1;font-size:13.5px;font-family:inherit;background:none;color:var(--ink)}
 .search input::placeholder{color:#9AA3AF}
 
-.circles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:6px 0 20px}
+.circles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:6px 0 20px}
 .circ{display:flex;flex-direction:column;align-items:center;gap:7px;background:none;border:none;padding:4px 0}
 .circ i{
   width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;
@@ -213,6 +213,27 @@ body.on-home aside{display:none}
 }
 .star.on{color:#F0B429}
 
+/* ---------- 题目标注：收藏 / 有疑问 / 难度四档 ---------- */
+.qmark{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:rgba(255,255,255,.65);font-size:12.5px}
+.qmark[hidden]{display:none}
+.qmark .mlab{color:var(--muted);font-size:12px;margin-left:4px}
+.markbtn,.diffbtn{border:1px solid var(--line);background:#fff;border-radius:14px;padding:4px 10px;font-size:12.5px;line-height:1.4;color:var(--muted);cursor:pointer;white-space:nowrap;font-family:inherit}
+.markbtn.on{background:#FFF6DD;border-color:#E6C15A;color:#966200;font-weight:600}
+.markbtn.doubt.on{background:#EAF2FF;border-color:#8FB3E8;color:#1F5AA6;font-weight:600}
+.diffbtn.on{background:#EAF1FB;border-color:#7EA6DF;color:#1F5AA6;font-weight:600}
+.diffbtn[data-diff="easy"].on{background:#EAF6EE;border-color:#8CC9A2;color:#1F6E3D}
+.diffbtn[data-diff="hard"].on{background:#FFF1DF;border-color:#E1AE6C;color:#985B12}
+.diffbtn[data-diff="cant"].on{background:#FBEAE8;border-color:#DF9D95;color:#9B2C1E}
+.mhint{margin-left:auto;font-size:11.5px;color:var(--muted);line-height:1.4}
+body.night .qmark{background:rgba(23,27,33,.72);border-color:#2A3138}
+body.night .markbtn,body.night .diffbtn{background:#171B21;border-color:#2A3138;color:#C9D3DE}
+body.night .markbtn.on{background:#3A2D12;border-color:#8C6A1F;color:#F2C96B}
+body.night .markbtn.doubt.on,body.night .diffbtn.on{background:#172B45;border-color:#3E68A8;color:#9CC4FF}
+@media (max-width:760px){
+  .qmark{padding:7px 8px;gap:5px}
+  .mhint{width:100%;margin-left:0}
+}
+
 /* ---------- FSRS 评级 ---------- */
 .fsrs{margin-top:4px}
 .fsrs .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
@@ -233,8 +254,8 @@ body.on-home aside{display:none}
 
 @media (max-width:820px){
   .home{padding:14px 14px 34px}
-  .circles{grid-template-columns:repeat(4,1fr)}
-  .circ i{width:56px;height:56px}
+  .circles{grid-template-columns:repeat(5,1fr)}
+  .circ i{width:50px;height:50px}
   .grid{grid-template-columns:repeat(3,1fr)}
   .tile{padding:12px 10px 10px}
   .tile b{font-size:13px}
@@ -446,7 +467,6 @@ body.night .rcopt.ok{background:#16301F}
     <button data-view="home" class="active">首页</button>
     <button data-view="quiz">刷题</button>
     <button data-view="stats">进度与覆盖</button>
-    <button data-view="bank">题库</button>
     <button data-view="me">我的</button>
   </nav>
   <div class="hdr-stat" id="hdrStat">已练 0 / 28</div>
@@ -472,6 +492,8 @@ body.night .rcopt.ok{background:#16301F}
       <button data-mode="order" class="on">顺序</button>
       <button data-mode="wrong">错题重练</button>
       <button data-mode="due">今日到期</button>
+      <button data-mode="doubt">有疑问</button>
+      <button data-mode="easy">已标简单</button>
     </div>
     <div class="filters" id="reciteRow">
       <button id="btnRecite">背题模式 · 直接看解析</button>
@@ -511,6 +533,9 @@ body.night .rcopt.ok{background:#16301F}
       <button class="circ" data-act="fav">
         <i style="background:linear-gradient(135deg,#F2B33D,#DE8E10)"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7"><path d="M12 3.6l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9-5.3-2.9-5.3 2.9 1.1-5.9-4.3-4.1 5.9-.8z"/></svg></i>
         <span id="lbFav">收藏夹</span></button>
+      <button class="circ" data-act="doubt">
+        <i style="background:linear-gradient(135deg,#5B9BD5,#3574B8)"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.1a2.7 2.7 0 1 1 4.2 2.3c-1 .6-1.6 1.1-1.6 2.1"/><circle cx="12" cy="17" r="1" fill="#fff" stroke="none"/></svg></i>
+        <span id="lbDoubt">有疑问</span></button>
       <button class="circ" data-act="due">
         <i style="background:linear-gradient(135deg,#4CBF7A,#2E9E5B)"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.4"/><path d="M12 3v2.4M12 18.6v2.4M3 12h2.4M18.6 12h2.4"/></svg></i>
         <span id="lbDue">今日复习</span></button>
@@ -562,7 +587,16 @@ body.night .rcopt.ok{background:#16301F}
       <span id="qSource">请选择左侧章节，或直接开始全部章节</span>
       <span class="sp" id="qPos"></span>
       <button class="navbtn" id="btnQnav" title="打开题目导航">≡ 题号</button>
-      <button class="star" id="btnFav" title="收藏这道题">☆</button>
+    </div>
+    <div class="qmark" id="qMarkBar" hidden>
+      <button class="markbtn" id="btnFav" type="button" title="收藏这道题">☆ 收藏</button>
+      <button class="markbtn doubt" id="btnDoubt" type="button" title="标记这道题有疑问">? 有疑问</button>
+      <span class="mlab">难度</span>
+      <button class="diffbtn" type="button" data-diff="easy">简单</button>
+      <button class="diffbtn" type="button" data-diff="normal">一般</button>
+      <button class="diffbtn" type="button" data-diff="hard">困难</button>
+      <button class="diffbtn" type="button" data-diff="cant">不会</button>
+      <span class="mhint" id="diffHint">点“简单”后不再加入刷题</span>
     </div>
     <div class="qmap" id="qmapBox">
       <div class="qmap-hd"><b>全卷进度</b><span id="qmapStat">—</span></div>
@@ -1329,6 +1363,9 @@ function saveProgress(p){
   try{ localStorage.setItem(LS_PROG, JSON.stringify(p)); }catch(e){}
 }
 let PROG = loadProgress();
+const DIFF_NAME = {easy:"简单", normal:"一般", hard:"困难", cant:"不会"};
+function isDoneQ(qid){ var p = PROG[qid]; return !!(p && (p.last_date || p.last_result || p.reps)); }
+function isEasy(qid){ var p = PROG[qid]; return !!(p && p.diff === "easy"); }
 
 /* 记录“上次刷到哪一题”：localStorage 之余再存一份 Cookie，
    手机（尤其 iOS 添加到主屏后）清掉本地存储时还能靠它回到原位。 */
@@ -1370,6 +1407,7 @@ function restorePos(){
   if (!p) return false;
   const q = questions.find(x => x.qid === p.qid);
   if (!q) return false;
+  if (isEasy(q.qid) && p.mode !== "easy") return false;
   if (p.chapter) state.chapter = String(p.chapter);
   if (p.type) state.type = p.type;
   if (p.mode) state.mode = p.mode;
@@ -1492,16 +1530,20 @@ function pool(){
   if (state.chapter !== "all") arr = arr.filter(function(q){ return q.chapter === Number(state.chapter); });
   if (state.type !== "all" && state.type) arr = arr.filter(function(q){ return q.type === state.type; });
   var m = state.mode || "order";
+  if (m === "easy") arr = arr.filter(function(q){ return isEasy(q.qid); });
+  else arr = arr.filter(function(q){ return !isEasy(q.qid); });
+  var base = arr.slice();
   if (m === "wrong") arr = arr.filter(function(q){ var p = PROG[q.qid] || {}; return v3IsWrong(p); });
+  if (m === "doubt") arr = arr.filter(function(q){ var p = PROG[q.qid] || {}; return p.doubt; });
   if (m === "daily"){
     var dDue = arr.filter(function(q){ var p = PROG[q.qid] || {}; return p.next_review && p.next_review <= today(); });
-    var dNew = arr.filter(function(q){ return !PROG[q.qid]; });
+    var dNew = arr.filter(function(q){ return !isDoneQ(q.qid); });
     arr = dDue.concat(dNew);
-    if (!arr.length) arr = questions.slice().sort(byQid);
+    if (!arr.length) arr = base.slice().sort(byQid);
   }
   if (m === "due")   arr = arr.filter(function(q){ var p = PROG[q.qid] || {}; return p.next_review && p.next_review <= today(); });
   if (m === "fav")   arr = arr.filter(function(q){ var p = PROG[q.qid] || {}; return p.fav; });
-  if (m === "new")   arr = arr.filter(function(q){ return !PROG[q.qid]; });
+  if (m === "new")   arr = arr.filter(function(q){ return !isDoneQ(q.qid); });
   if (m === "real")  arr = arr.filter(function(q){ return q.is_real; });
   if (m === "kw")    arr = arr.filter(function(q){ return state.kwSet && state.kwSet[q.qid]; });
   if (m === "mist")  arr = arr.filter(function(q){ var p = PROG[q.qid]; return p && p.wrong_count >= 2; });
@@ -1530,7 +1572,7 @@ function renderSide(){
     counts[q.chapter] = (counts[q.chapter]||0)+1;
     const st = cstat[q.chapter] || (cstat[q.chapter] = {d:0, ok:0});
     const it = PROG[q.qid];
-    if (it){ st.d++; if (it.last_result === "correct") st.ok++; }
+    if (isDoneQ(q.qid)){ st.d++; if (it.last_result === "correct") st.ok++; }
   });
   $("cntAll").textContent = questions.length;
   $("chapList").innerHTML = Array.from({length:11},(_,i)=>i+1).map(ch=>{
@@ -1549,8 +1591,8 @@ function renderSide(){
   }).join("");
   $("chapList").querySelectorAll("[data-chap]").forEach(b=>b.onclick=()=>{state.chapter=b.dataset.chap; state.cur=null; state.answered=false; renderSide(); renderQuiz();});
   $("chapList").querySelectorAll("[data-sect]").forEach(b=>b.onclick=()=>{
-    const sec = b.dataset.sect; const q = questions.find(x=>x.section===sec);
-    if(!q) return; state.chapter = String(q.chapter); state.cur = null; renderSide(); renderQuiz(); startQuestion(questions.find(x=>x.section===sec));
+    const sec = b.dataset.sect; const q = questions.find(x=>x.section===sec && !isEasy(x.qid));
+    if(!q) return; state.chapter = String(q.chapter); state.cur = null; renderSide(); renderQuiz(); startQuestion(q);
     if (window.closeSide) closeSide();
   });
   $("cntAll").parentElement.classList.toggle("on", state.chapter==="all");
@@ -1563,7 +1605,8 @@ function renderQuiz(){
   renderQNav();
   $("qPos").textContent = p.length ? ("可选 " + p.length + " 题") : "无题";
   if (!state.cur) {
-    const done = p.filter(q=>PROG[q.qid]).length;
+    var qmb = $("qMarkBar"); if (qmb) qmb.hidden = true;
+    const done = p.filter(q=>isDoneQ(q.qid)).length;
     $("qType").textContent = "—";
     $("qSource").textContent = p.length ? ("本范围 " + p.length + " 题，已练 " + done + " 题") : "该范围暂无题目，换个章节或题型";
     $("qStem").textContent = p.length ? "点「开始 / 下一题」出题。" : "暂无题目。";
@@ -1597,7 +1640,7 @@ function chapStats(){
     var st = cs[q.chapter] || (cs[q.chapter] = {n:0, d:0, ok:0});
     st.n++;
     var it = PROG[q.qid];
-    if (it){ st.d++; if (it.last_result === "correct") st.ok++; }
+    if (isDoneQ(q.qid)){ st.d++; if (it.last_result === "correct") st.ok++; }
   }
   return cs;
 }
@@ -1630,7 +1673,7 @@ function mapStatCalc(){
   var d = 0, ok = 0, n = questions.length;
   for (var i = 0; i < n; i++){
     var it = PROG[questions[i].qid];
-    if (it){ d++; if (it.last_result === "correct") ok++; }
+    if (isDoneQ(questions[i].qid)){ d++; if (it.last_result === "correct") ok++; }
   }
   return {n: n, d: d, ok: ok, done: n ? Math.round(d / n * 100) : 0, acc: d ? Math.round(ok / d * 100) : 0};
 }
@@ -1660,7 +1703,7 @@ function paintQMap(){
     var st = 0;
     for (var i = i0; i < i1 && i < n; i++){
       var it = PROG[questions[i].qid];
-      if (it){
+      if (isDoneQ(questions[i].qid)){
         if (it.last_result === "correct"){ if (st < 1) st = 1; }
         else { st = 2; break; }
       }
@@ -1814,15 +1857,20 @@ function paintQNav(){
 
 function pickNext(){
   const p = pool();
-  if (!p.length) return;
+  if (!p.length){
+    var h = $("qHint");
+    if (h) h.textContent = "当前范围没有可刷的题（标为简单的题已自动跳过）";
+    return;
+  }
   const idx = p.findIndex(q=>q.qid === (state.cur && state.cur.qid));
-  const rest = p.slice(idx+1).filter(q=>!PROG[q.qid]);
+  const rest = p.slice(idx+1).filter(q=>!isDoneQ(q.qid));
   const target = rest[0] || p[(idx+1) % p.length] || p[0];
   startQuestion(target);
 }
 
 function renderQuestion(){
-  syncFav();
+  syncMarks();
+  var qmb = $("qMarkBar"); if (qmb) qmb.hidden = false;
   $("qOpts").hidden = false;
   const q = state.cur;
   const keys = Object.keys(q.options || {}).sort();
@@ -2075,14 +2123,15 @@ function applyFsrs(item, G, keepPrev){
 
 function homeStats(){
   var total = questions.length;
-  var done = questions.filter(function(q){ return PROG[q.qid]; }).length;
-  var due = questions.filter(function(q){ var p = PROG[q.qid]; return p && p.next_review && p.next_review <= today(); }).length;
-  var wrong = questions.filter(function(q){ var p = PROG[q.qid]; return p && v3IsWrong(p); }).length;
-  var mis = questions.filter(function(q){ var p = PROG[q.qid]; return p && p.wrong_count >= 2; }).length;
-  var fav = questions.filter(function(q){ var p = PROG[q.qid]; return p && p.fav; }).length;
-  var isNew = total - done;
+  var done = questions.filter(function(q){ return isDoneQ(q.qid); }).length;
+  var due = questions.filter(function(q){ var p = PROG[q.qid]; return p && p.diff !== "easy" && p.next_review && p.next_review <= today(); }).length;
+  var wrong = questions.filter(function(q){ var p = PROG[q.qid]; return p && p.diff !== "easy" && v3IsWrong(p); }).length;
+  var mis = questions.filter(function(q){ var p = PROG[q.qid]; return p && p.diff !== "easy" && p.wrong_count >= 2; }).length;
+  var fav = questions.filter(function(q){ var p = PROG[q.qid]; return p && p.diff !== "easy" && p.fav; }).length;
+  var doubt = questions.filter(function(q){ var p = PROG[q.qid]; return p && p.diff !== "easy" && p.doubt; }).length;
+  var isNew = questions.filter(function(q){ return !isDoneQ(q.qid) && !isEasy(q.qid); }).length;
   var cd = questions.filter(function(q){ var p = PROG[q.qid]; return p && p.last_result === "correct"; }).length;
-  return { total:total, done:done, due:due, wrong:wrong, mis:mis, fav:fav, isNew:isNew,
+  return { total:total, done:done, due:due, wrong:wrong, mis:mis, fav:fav, doubt:doubt, isNew:isNew,
            acc: done ? Math.round(100 * cd / done) : null };
 }
 
@@ -2092,6 +2141,7 @@ function renderHome(){
   $("homeDone").textContent = "已练 " + s.done + " / " + s.total;
   $("lbWrong").innerHTML = "错题本" + (s.wrong ? " <b>" + s.wrong + "</b>" : "");
   $("lbFav").innerHTML = "收藏夹" + (s.fav ? " <b>" + s.fav + "</b>" : "");
+  $("lbDoubt").innerHTML = "有疑问" + (s.doubt ? " <b>" + s.doubt + "</b>" : "");
   $("lbDue").innerHTML = "今日复习" + (s.due ? " <b>" + s.due + "</b>" : "");
   $("nMis").textContent = s.mis || "";
   $("nNew").textContent = s.isNew || "";
@@ -2204,6 +2254,7 @@ function bindHome(){
       var a = b.dataset.act;
       if (a === "wrong")  return goQuiz("wrong");
       if (a === "fav")    return goQuiz("fav");
+      if (a === "doubt")  return goQuiz("doubt");
       if (a === "due")    return goQuiz("due");
       if (a === "setting") return openSettings();
       if (a === "chapter"){
@@ -2246,13 +2297,13 @@ function bindHome(){
 }
 
 function refreshHeader(){
-  const done = questions.filter(q=>PROG[q.qid]).length;
+  const done = questions.filter(q=>isDoneQ(q.qid)).length;
   $("hdrStat").textContent = "已练 " + done + " / " + questions.length;
   paintChapLines();
 }
 
 function renderStats(){
-  const done = questions.filter(q=>PROG[q.qid]);
+  const done = questions.filter(q=>isDoneQ(q.qid));
   $("kTotal").textContent = questions.length;
   $("kDone").textContent = done.length;
   const acc = done.length ? Math.round(100 * done.filter(q=>PROG[q.qid].last_result==="correct").length / done.length) + "%" : "—";
@@ -2277,7 +2328,7 @@ function renderStats(){
       return `<tr><td class="c">${s.section}</td><td>${esc(s.title)}</td><td class="c">${s.page}</td><td class="num">${n}</td><td>${st}</td></tr>`;}).join("")}
   </table>`;
 
-  const wrong = questions.filter(q=>v3IsWrong(PROG[q.qid]||{})).sort((a,b)=>(PROG[b.qid].wrong_count-PROG[a.qid].wrong_count));
+  const wrong = questions.filter(q=>v3IsWrong(PROG[q.qid]||{}) && !isEasy(q.qid)).sort((a,b)=>(PROG[b.qid].wrong_count-PROG[a.qid].wrong_count));
   $("wrongList").innerHTML = wrong.length ? `<table><colgroup><col style="width:12%"><col style="width:14%"><col style="width:44%"><col style="width:10%"><col style="width:20%"></colgroup>
     <tr><th>题型</th><th>节</th><th>题干</th><th>错误次数</th><th>下次复习</th></tr>
     ${wrong.map(q=>`<tr class="bankrow" data-qid="${q.qid}"><td class="c">${TYPE_NAME[q.type]}</td><td class="c">${q.section}</td><td>${esc(q.stem.slice(0,42))}</td><td class="num">${PROG[q.qid].wrong_count}</td><td class="c">${PROG[q.qid].next_review||"—"}</td></tr>`).join("")}
@@ -2294,7 +2345,7 @@ function renderMe(){
   $("meUntil").textContent = lic ? lic.expText : "—";
   $("meDev").textContent = (typeof QZ !== "undefined" && QZ.deviceId) ? QZ.deviceId().slice(0, 12) : "—";
   $("meOffline").textContent = lic ? (lic.expired ? "已到期" : "有效") : "未激活";
-  $("meDone").textContent = questions.filter(function(q){ return PROG[q.qid]; }).length;
+  $("meDone").textContent = questions.filter(function(q){ return isDoneQ(q.qid); }).length;
   $("meTotal").textContent = questions.length;
   var posTxt = "无记录";
   try{
@@ -2356,13 +2407,40 @@ function switchView(v){
 $("btnFav").onclick = function(){
   var q = state.cur; if (!q) return;
   var it = PROG[q.qid] || {}; it.fav = !it.fav; PROG[q.qid] = it; saveProgress(PROG);
-  syncFav(); refreshHeader();
+  syncMarks(); refreshHeader();
 };
-function syncFav(){
+$("btnDoubt").onclick = function(){
+  var q = state.cur; if (!q) return;
+  var it = PROG[q.qid] || {}; it.doubt = !it.doubt; PROG[q.qid] = it; saveProgress(PROG);
+  syncMarks(); refreshHeader();
+};
+var qMarkBar = $("qMarkBar");
+if (qMarkBar) qMarkBar.addEventListener("click", function(e){
+  var b = e.target && e.target.closest ? e.target.closest("[data-diff]") : null;
+  if (!b) return;
+  var q = state.cur; if (!q) return;
+  var val = b.getAttribute("data-diff");
+  var it = PROG[q.qid] || {};
+  if (it.diff === val) delete it.diff; else it.diff = val;
+  PROG[q.qid] = it; saveProgress(PROG);
+  syncMarks(); renderQNav(); syncPrevBtn(); refreshHeader();
+  if (it.diff === "easy"){
+    var h = $("qHint");
+    if (h) h.textContent = "已标为简单，后续刷题会自动跳过；可在左侧「已标简单」里随时改回";
+  }
+});
+function syncMarks(){
   var q = state.cur, it = q ? (PROG[q.qid] || {}) : {};
-  var b = $("btnFav"); if (!b) return;
-  b.textContent = it.fav ? "★" : "☆";
-  b.classList.toggle("on", !!it.fav);
+  var bar = $("qMarkBar"); if (bar) bar.hidden = !q;
+  var b = $("btnFav");
+  if (b){ b.textContent = it.fav ? "★ 收藏" : "☆ 收藏"; b.classList.toggle("on", !!it.fav); }
+  var d = $("btnDoubt");
+  if (d){ d.textContent = it.doubt ? "? 已标疑问" : "? 有疑问"; d.classList.toggle("on", !!it.doubt); }
+  if (bar) bar.querySelectorAll("[data-diff]").forEach(function(x){
+    x.classList.toggle("on", (it.diff || "") === x.getAttribute("data-diff"));
+  });
+  var h = $("diffHint");
+  if (h) h.textContent = it.diff === "easy" ? "已标“简单”：后续刷题自动跳过，可点其他难度改回" : "点“简单”后不再加入刷题";
 }
 document.addEventListener("click", function(e){
   var g = e.target.closest && e.target.closest(".gbtn");
@@ -2619,7 +2697,7 @@ function updateSideSum(){
     var sum=document.getElementById("sideSum"); if(!sum) return;
     var ch = state.chapter==="all" ? "全部章节" : ("第 " + state.chapter + " 章");
     var tp = ({all:"全部题型",single:"单选",multi:"多选",case:"案例"})[state.type] || "全部题型";
-    var md = ({order:"顺序",wrong:"错题重练",due:"今日到期"})[state.mode] || "顺序";
+    var md = ({order:"顺序",wrong:"错题重练",due:"今日到期",doubt:"有疑问",easy:"已标简单",fav:"收藏夹",new:"未做练习",random:"随机练习",mist:"高频错题",real:"真题模拟",paper:"组卷测试",daily:"每日一练",kw:"搜索"})[state.mode] || "顺序";
     sum.textContent = ch + " · " + tp + " · " + md;
   }catch(e){}
 }
