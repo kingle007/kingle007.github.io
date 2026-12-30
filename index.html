@@ -672,15 +672,9 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
       K_CODE = "qz_lic", K_CID = "qz_cid", K_EXP = "qz_exp", K_REVU = "qz_revu";
 
   /* ---------------- 离线激活 ---------------- */
-  var _STATIC_DEFAULT = "https://tikufuwu-d4glch2hxd0cfd9be-1531130002.tcloudbaseapp.com";
-  var _webBase = "";
-  try {
-    var _h = String(location.hostname || "");
-    if (/^https?:$/.test(location.protocol) && _h && _h !== "127.0.0.1" && _h !== "localhost") {
-      _webBase = location.href.replace(/[#?].*$/, "").replace(/[^/]*$/, "").replace(/\/$/, "");
-    }
-  } catch (e) {}
-  var STATIC_BASE = _webBase || _STATIC_DEFAULT;
+  /* 作废名单始终从腾讯云静态托管读取：授权后台作废后立即生效（含 GitHub Pages 的 iPhone 网页版）；
+     用 <script> 跨域加载，Content-Disposition: attachment 不影响脚本执行 */
+  var STATIC_BASE = "https://tikufuwu-d4glch2hxd0cfd9be-1531130002.tcloudbaseapp.com";
   // 激活登记接口：首次激活把码和设备绑在一起，换设备会被拒（复用 /api 路由，不走数据库）
   var LIC_API = "https://tikufuwu-d4glch2hxd0cfd9be.service.tcloudbase.com/api/lic/activate";
   var LIC_EPOCH = Date.UTC(2026, 0, 1) / 86400000;   // 与服务端签发口径一致
