@@ -65,7 +65,7 @@ aside{border-right:1px solid var(--line);padding:18px 14px 32px;position:sticky;
 .opt.bad{border-color:var(--wrong);background:#F8ECEA}
 .opt.bad .k{color:var(--wrong)}
 .opt.locked{cursor:default}
-.acts{display:flex;align-items:center;gap:10px;margin-top:18px}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:18px}
 .btn{border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:3px;padding:9px 22px;font-weight:600}
 .btn:hover{filter:brightness(1.06)}
 .btn.ghost{background:#fff;color:var(--accent)}
@@ -1887,7 +1887,7 @@ function renderQuestion(){
   if (q._img_stem){ const im = document.createElement("img"); im.src = q._img_stem; im.style.cssText = FIG_CSS; $("qStem").appendChild(im); }
   else if (q.figure_stem){ $("qStem").appendChild(figImg(q.figure_stem)); }
   $("btnSubmit").hidden = false;
-  $("btnNextBtn").hidden = true;
+  $("btnNextBtn").hidden = false;
   $("qResult").hidden = true;
   if (V3.recite) { v3RenderRecite(q); return; }
   if (q.type === "case") {
