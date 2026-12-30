@@ -18,20 +18,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download and unpack PWA
         run: |
-          curl -fL --retry 5 --retry-delay 3 -o pwa.part01 "https://envs.sh/NZktsbki.part01"
-          curl -fL --retry 5 --retry-delay 3 -o pwa.part02 "https://envs.sh/6wOdEoIW.part02"
-          curl -fL --retry 5 --retry-delay 3 -o pwa.part03 "https://envs.sh/hE6ZIFSC.part03"
-          curl -fL --retry 5 --retry-delay 3 -o pwa.part04 "https://envs.sh/Dqf1vpMu.part04"
-          curl -fL --retry 5 --retry-delay 3 -o pwa.part05 "https://envs.sh/76oJuHTw.part05"
-          curl -fL --retry 5 --retry-delay 3 -o pwa.part06 "https://envs.sh/dpEKu4BZ.part06"
-          cat pwa.part01 pwa.part02 pwa.part03 pwa.part04 pwa.part05 pwa.part06 > pwa.zip
+          curl -fL --retry 5 --retry-delay 3 -H "Cache-Control: no-cache" -o pwa.zip "https://tikufuwu-d4glch2hxd0cfd9be-1531130002.tcloudbaseapp.com/pwa.zip?t=$(date +%s)"
           echo "9cdf63c4ac7c499718328d5c5ffe614448c206260ec9c048f8628ef729293089  pwa.zip" | sha256sum -c -
           mkdir -p dist
           unzip -q -o pwa.zip -d dist
           touch dist/.nojekyll
           test -s dist/index.html
           cp -r dist/. .
-          rm -rf dist pwa.part* pwa.zip
+          rm -rf dist pwa.zip
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
