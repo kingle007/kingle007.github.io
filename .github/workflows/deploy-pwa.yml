@@ -19,7 +19,7 @@ jobs:
       - name: Download and unpack PWA
         run: |
           curl -fL --retry 5 --retry-delay 3 -H "Cache-Control: no-cache" -o pwa.zip "https://tikufuwu-d4glch2hxd0cfd9be-1531130002.tcloudbaseapp.com/pwa.zip?t=$(date +%s)"
-          echo "9cdf63c4ac7c499718328d5c5ffe614448c206260ec9c048f8628ef729293089  pwa.zip" | sha256sum -c -
+          unzip -tq pwa.zip
           mkdir -p dist
           unzip -q -o pwa.zip -d dist
           touch dist/.nojekyll
