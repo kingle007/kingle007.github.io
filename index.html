@@ -879,10 +879,25 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
   }
   function licExpired(expDay) { return expDay !== LIC_PERM && expDay < licNowDay(); }
 
-  /* 解析并验签：码结构 = ver(1) + expDay(4) + codeId(4) + bankKey(32) + sig(64) */
+  /* 短激活码：YJT-XXXX-XXXX-XXXX-XXXX，去掉横杠/前缀后为 16 位；返回统一大写带横杠格式，不匹配返回 "" */
+  var SHORT_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
+  function normShort(code) {
+    var s = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (s.indexOf("YJT") === 0) s = s.slice(3);
+    if (s.length !== 16) return "";
+    for (var i = 0; i < s.length; i++) {
+      if (SHORT_ALPHABET.indexOf(s.charAt(i)) < 0) return "";
+    }
+    return "YJT-" + s.slice(0, 4) + "-" + s.slice(4, 8) + "-" + s.slice(8, 12) + "-" + s.slice(12, 16);
+  }
+
+  /* 解析并验签（旧长码）：码结构 = ver(1) + expDay(4) + codeId(4) + bankKey(32) + sig(64)
+     短码返回 { ok:true, short:true, code:"YJT-XXXX-..." }，授权信息由首次联网激活时存到本机 */
   function parseLicense(code) {
+    var sc = normShort(code);
+    if (sc) return { ok: true, short: true, code: sc };
     var txt = String(code || "").replace(/[\s\r\n]/g, "");
-    if (!/^YJT1\./.test(txt)) return { err: "激活码格式不对，应以 YJT1. 开头" };
+    if (!/^YJT1\./.test(txt)) return { err: "激活码格式不对，应为 YJT-XXXX-XXXX-XXXX-XXXX" };
     var raw;
     try { raw = b64ToBytes(txt.slice(5)); } catch (e) { return { err: "激活码内容损坏，请重新复制完整一串" }; }
     if (raw.length !== 105 && raw.length !== 111) return { err: "激活码不完整（应是 145 或 153 个字符，当前 " + (txt.length) + "）" };
@@ -997,7 +1012,32 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
     });
   }
 
+  /* 短码激活：联网向授权服务换取题库密钥，成功后密钥/有效期/codeId 存本机，之后可离线刷题 */
+  function activateShort(sc) {
+    var dev = deviceId().slice(0, 12);
+    return jsonpUrl(LIC_API, { code: sc, dev: dev }, 12000).then(function (d) {
+      if (!d || d.ok !== true) {
+        return { ok: false, msg: (d && d.msg) || "激活失败，请检查激活码是否正确" };
+      }
+      if (!d.key || d.expDay === undefined || !d.codeId) {
+        return { ok: false, msg: "激活服务返回数据不完整，请稍后重试" };
+      }
+      if (licExpired(d.expDay)) {
+        return { ok: false, msg: "该激活码已于 " + licExpText(d.expDay) + " 到期" };
+      }
+      return pullRevoked().then(function () {
+        if (licBlocked(d.codeId)) return { ok: false, msg: "该激活码已被作废，请联系发码方" };
+        return doActivate(sc, { key: d.key, expDay: d.expDay, codeId: d.codeId });
+      });
+    }, function (err) {
+      var timeout = err && err.message === "TIMEOUT";
+      return { ok: false, msg: timeout ? "激活服务器响应超时，请稍后重试" : "首次激活需要联网，请检查网络后重试" };
+    });
+  }
+
   function activate(code) {
+    var sc = normShort(code);
+    if (sc) return activateShort(sc);
     var r = parseLicense(code);
     if (r.err) return Promise.resolve({ ok: false, msg: r.err });
     if (licExpired(r.expDay)) return Promise.resolve({ ok: false, msg: "该激活码已于 " + licExpText(r.expDay) + " 到期" });
@@ -1036,12 +1076,12 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
       '  <div style="font-size:17px;font-weight:600;letter-spacing:.02em">一建通信与广电实务 · 刷题器</div>',
       "</div>",
       '<div id="qz-sub" style="font-size:12.5px;color:#6B6F6A;margin:0 0 22px 36px">粘贴激活码，激活本机授权</div>',
-      '<label style="display:block;font-size:12px;color:#6B6F6A;letter-spacing:.06em;margin-bottom:5px">激活码（YJT1. 开头的一整串）</label>',
-      '<input id="qz-user" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="把整串激活码粘贴到这里" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #DAD7CD;border-radius:3px;background:#fff;font-size:15px;color:#1F2421;font-family:inherit">',
+      '<label style="display:block;font-size:12px;color:#6B6F6A;letter-spacing:.06em;margin-bottom:5px">激活码（YJT 开头，如 YJT-XXXX-XXXX-XXXX-XXXX）</label>',
+      '<input id="qz-user" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="粘贴激活码，例如 YJT-7K2M-9Q4A-X8FD-3P6T" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #DAD7CD;border-radius:3px;background:#fff;font-size:15px;color:#1F2421;font-family:inherit">',
       '<button id="qz-go" style="width:100%;margin-top:18px;padding:12px;border:0;border-radius:8px;background:linear-gradient(135deg,#2F6BC4,#1C4A93);color:#fff;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer">激活</button>',
       '<div id="qz-msg" style="min-height:18px;margin-top:12px;font-size:12.5px;line-height:1.6;color:#A63A32"></div>',
       '<div style="margin-top:26px;padding-top:14px;border-top:1px solid #DAD7CD;font-size:11.5px;line-height:1.7;color:#6B6F6A">',
-      "  第一次激活需要联网，系统会把激活码绑到这台设备；换设备请联系发码方解绑后再激活。<br>没有网络时，可以让发码方预先绑定：把下面这串「本机设备标识」发过去，生成的码可离线激活。<br>本机设备标识：<span id=\"qz-devtag\" style=\"font-family:ui-monospace,monospace;font-size:12.5px;color:#1F2421\"></span><a id=\"qz-copydev\" href=\"javascript:void 0\" style=\"color:#2F6BC4;text-decoration:none;margin-left:8px\">复制</a>",
+      "  第一次激活需要联网，系统会把激活码绑到这台设备（不绑定设备的码除外）；换设备请联系发码方解绑后再激活。<br>激活成功后授权和题库会存在本机，之后没网也能继续刷题。<br>本机设备标识：<span id=\"qz-devtag\" style=\"font-family:ui-monospace,monospace;font-size:12.5px;color:#1F2421\"></span><a id=\"qz-copydev\" href=\"javascript:void 0\" style=\"color:#2F6BC4;text-decoration:none;margin-left:8px\">复制</a>",
       "</div>",
       '<div style="margin-top:10px;font-size:11.5px"><a id="qz-reset" href="javascript:void 0" style="color:#6B6F6A;text-decoration:underline">本机授权异常？点此重置本机授权</a></div>',
       "</div>"
@@ -1095,7 +1135,7 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
 
     function submit() {
       var u = elUser.value.trim();
-      if (!u) { msg("请把发码方给你的整串激活码粘贴到上面"); return; }
+      if (!u) { msg("请把发码方给你的激活码粘贴到上面"); return; }
       busy(true); msg("");
       activate(u).then(function (r) {
         busy(false);
@@ -1143,6 +1183,37 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
         reject(new Error("bad license"));
         return;
       }
+      if (lr.short) {
+        var scKey = ls(K_KEY), scCid = ls(K_CID), scExp = ls(K_EXP);
+        if (!scKey || !scCid || scExp === null || scExp === "") {
+          ls(K_CODE, null); ls(K_KEY, null); ls(K_CID, null); ls(K_EXP, null); ls(K_OK, null);
+          showGate("本机激活信息不完整，请重新粘贴激活码", true);
+          reject(new Error("incomplete short license"));
+          return;
+        }
+        var scExpDay = Number(scExp);
+        if (!isFinite(scExpDay) || licExpired(scExpDay)) {
+          showGate("授权已于 " + licExpText(scExpDay) + " 到期，请联系发码方续期", true);
+          reject(new Error("license expired"));
+          return;
+        }
+        showGate("正在校验授权…", false);
+        pullRevoked().then(function () {
+          if (licBlocked(scCid)) {
+            ls(K_CODE, null); ls(K_KEY, null); ls(K_CID, null); ls(K_EXP, null); ls(K_OK, null);
+            showGate("该激活码已被作废，请联系发码方", true);
+            reject(new Error("revoked"));
+            return;
+          }
+          ls(K_KEY, scKey);
+          ls(K_OK, String(Date.now()));
+          showGate(scExpDay === LIC_PERM
+            ? "永久授权 · 正在加载题库…"
+            : ("授权有效 · 至 " + licExpText(scExpDay) + " · 正在加载题库…"), false);
+          resolve(scKey);
+        });
+        return;
+      }
       if (licExpired(lr.expDay)) {
         showGate("授权已于 " + licExpText(lr.expDay) + " 到期，请联系发码方续期", true);
         reject(new Error("license expired"));
@@ -1186,6 +1257,13 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
       var c = ls(K_CODE); if (!c) return null;
       var r = parseLicense(c);
       if (!r.ok) return null;
+      if (r.short) {
+        var cid = ls(K_CID), exp = ls(K_EXP);
+        if (!cid || exp === null || exp === "") return null;
+        var ed = Number(exp);
+        if (!isFinite(ed)) return null;
+        return { codeId: cid, expDay: ed, expText: licExpText(ed), expired: licExpired(ed) };
+      }
       return { codeId: r.codeId, expDay: r.expDay, expText: licExpText(r.expDay), expired: licExpired(r.expDay) };
     }
   };
