@@ -1559,6 +1559,20 @@ function byQid(a,b){
     || ((parseInt(String(a.qid).split("-").pop(),10)||0) - (parseInt(String(b.qid).split("-").pop(),10)||0));
 }
 
+function byNavOrder(a,b){
+  var ra = a.is_real ? 1 : 0, rb = b.is_real ? 1 : 0;
+  if (ra !== rb) return ra - rb;
+  if (ra){
+    var ya = parseInt((String(a.origin_label || "").match(/(\d{4})/) || [])[1], 10) || 0;
+    var yb = parseInt((String(b.origin_label || "").match(/(\d{4})/) || [])[1], 10) || 0;
+    if (ya !== yb) return yb - ya;
+    var ta = qnavTypeRank(a.type), tb = qnavTypeRank(b.type);
+    if (ta !== tb) return ta - tb;
+    var na = qNoOf(a) || 999, nb = qNoOf(b) || 999;
+    if (na !== nb) return na - nb;
+  }
+  return byQid(a,b);
+}
 function pool(includeEasy){
   var arr = questions.slice();
   if (state.chapter !== "all") arr = arr.filter(function(q){ return q.chapter === Number(state.chapter); });
@@ -1576,7 +1590,7 @@ function pool(includeEasy){
     var dDue = arr.filter(function(q){ var p = PROG[q.qid] || {}; return p.next_review && p.next_review <= today(); });
     var dNew = arr.filter(function(q){ return !isDoneQ(q.qid); });
     arr = dDue.concat(dNew);
-    if (!arr.length) arr = base.slice().sort(byQid);
+    if (!arr.length) arr = base.slice().sort(byNavOrder);
   }
   if (m === "due")   arr = arr.filter(function(q){ var p = PROG[q.qid] || {}; return p.next_review && p.next_review <= today(); });
   if (m === "fav")   arr = arr.filter(function(q){ var p = PROG[q.qid] || {}; return p.fav; });
@@ -1592,7 +1606,7 @@ function pool(includeEasy){
       return { q:q, k:h };
     }).sort(function(a, b){ return a.k - b.k; }).map(function(x){ return x.q; });
   } else if (m !== "daily") {
-    arr = arr.sort(byQid);
+    arr = arr.sort(byNavOrder);
   }
   if (state.limit) arr = arr.slice(0, state.limit);
   return arr;
@@ -1629,7 +1643,8 @@ function renderSide(){
   $("chapList").querySelectorAll("[data-chap]").forEach(b=>b.onclick=()=>{state.chapter=b.dataset.chap; state.cur=null; state.answered=false; renderSide(); renderQuiz();});
   $("chapList").querySelectorAll("[data-sect]").forEach(b=>b.onclick=()=>{
     const sec = b.dataset.sect;
-    const q = questions.filter(function(x){ return String(x.section) === String(sec) && !isEasy(x.qid); }).sort(byQid)[0];
+    var secList = questions.filter(function(x){ return String(x.section) === String(sec) && !isEasy(x.qid); });
+    const q = secList.filter(function(x){ return !x.is_real; }).sort(byQid)[0] || secList.sort(byQid)[0];
     if(!q) return; state.chapter = String(q.chapter); state.cur = null; renderSide(); renderQuiz(); startQuestion(q);
     if (window.closeSide) closeSide();
   });
@@ -1816,9 +1831,9 @@ function qnavGroups(p){
     g.it.push({i:i, q:q, no: qNoOf(q)});
   }
   order.sort(function(a, b){
-    if (a.real !== b.real) return a.real ? -1 : 1;
+    if (a.real !== b.real) return a.real ? 1 : -1;
     if (a.real) return (+b.year) - (+a.year);
-    return (parseFloat(a.sec) || 0) - (parseFloat(b.sec) || 0);
+    return secNum(a.sec) - secNum(b.sec);
   });
   for (var k = 0; k < order.length; k++){
     var g = order[k];
@@ -1908,7 +1923,7 @@ function pickNext(){
     const rest = p.slice(idx+1).filter(q=>!isDoneQ(q.qid));
     target = rest[0] || p[(idx+1) % p.length] || p[0];
   } else {
-    const after = cur ? p.filter(q=>byQid(q, cur) > 0 && !isDoneQ(q.qid)) : [];
+    const after = cur ? p.filter(q=>byNavOrder(q, cur) > 0 && !isDoneQ(q.qid)) : [];
     target = after[0] || p.find(q=>!isDoneQ(q.qid)) || p[0];
   }
   startQuestion(target);
