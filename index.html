@@ -105,6 +105,10 @@ body.night #btnNextBtn{background:#172B45;border-color:#3E68A8;color:#9CC4FF}
 .cc-row .cc-act{flex-shrink:0;font-size:12.5px;color:var(--wrong);font-weight:600}
 .cc-row:disabled .cc-act{color:var(--muted);font-weight:400}
 body.night .cc-row{background:#1E2733;color:var(--ink);border-color:var(--line)}
+.scopebar{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;background:#EEF4FF;border:1px solid #C9DCF8;color:#1F4D8A;border-radius:9px;padding:8px 12px;margin:0 0 8px;font-size:12.5px;line-height:1.5}
+.scopebar b{font-size:13.5px}
+.scopebar .sp2{margin-left:auto;font-weight:700;white-space:nowrap}
+body.night .scopebar{background:#17263D;border-color:#2C4B75;color:#A9C8F5}
 .verdict b{font-size:16px}
 .verdict .ok{color:var(--right)}
 .verdict .no{color:var(--wrong)}
@@ -651,6 +655,7 @@ body.night .rcopt.ok{background:#16301F}
   <!-- ===== 视图：刷题 ===== -->
   <section class="view" id="view-quiz" hidden>
     <div class="qmain">
+    <div class="scopebar" id="scopeBar"><b id="scopeName">—</b><span id="scopeDetail"></span><span class="sp2" id="scopeCount"></span></div>
     <div class="qbar" id="qbar">
       <span class="tag" id="qType">—</span>
       <span class="tag" id="qReal" hidden>真题</span>
@@ -1485,7 +1490,7 @@ const MASTERY_NAME = {unknown:"未测",cannot_start:"无从下手",can_recognize
 
 const today = () => new Date().toISOString().slice(0,10);
 
-let state = {view:"home", chapter:"all", type:"all", mode:"order", cur:null, picked:new Set(), answered:false};
+let state = {view:"home", chapter:"all", type:"all", mode:"order", cur:null, picked:new Set(), answered:false, paperStart:0};
 
 function loadProgress(){
   try { return JSON.parse(localStorage.getItem(progKey()) || "{}"); } catch(e){ return {}; }
@@ -1523,7 +1528,7 @@ function readPos(){
 function savePos(q){
   if (!q || !q.qid) return;
   try{
-    const p = {qid:q.qid, chapter:state.chapter, type:state.type, mode:state.mode, at:Date.now()};
+    const p = {qid:q.qid, chapter:state.chapter, type:state.type, mode:state.mode, limit:state.limit||0, seed:state.seed||0, paperStart:state.paperStart||0, at:Date.now()};
     const s = JSON.stringify(p);
     localStorage.setItem(posKey(), s);
     ckWrite(ckPosKey(), s);
@@ -1542,6 +1547,9 @@ function restorePos(){
   if (p.chapter) state.chapter = String(p.chapter);
   if (p.type) state.type = p.type;
   if (p.mode) state.mode = p.mode;
+  state.limit = Number(p.limit) || 0;
+  state.seed = Number(p.seed) || 0;
+  state.paperStart = Number(p.paperStart) || (state.mode === "paper" ? Date.now() : 0);
   switchView("quiz");
   renderSide();
   startQuestion(q);
@@ -1560,7 +1568,7 @@ function subjectInfo(id){
     : {id:"shiwu", label:"一建通信实务", title:"一建通信与广电实务", short:"一建通信", bankLabel:"2026 年版通信与广电"};
 }
 function resetStateForSubject(){
-  state = {view:"home", chapter:"all", type:"all", mode:"order", cur:null, picked:new Set(), answered:false};
+  state = {view:"home", chapter:"all", type:"all", mode:"order", cur:null, picked:new Set(), answered:false, paperStart:0};
   state.kwSet = null; state.seed = 0; state.limit = 0;
   QNAV_KEY = ""; QNAV_POOL = null; QNAV_GROUPS = null;
   try{ FIG_URL.forEach(function(u){ try{ URL.revokeObjectURL(u); }catch(e){} }); FIG_URL.clear(); FIG_TASK.clear(); }catch(e){}
@@ -1882,9 +1890,11 @@ function renderSide(){
   $("chapList").querySelectorAll("[data-chap]").forEach(b=>b.onclick=()=>{state.chapter=b.dataset.chap; state.cur=null; state.answered=false; renderSide(); renderQuiz();});
   $("chapList").querySelectorAll("[data-sect]").forEach(b=>b.onclick=()=>{
     const sec = b.dataset.sect;
+    state.mode = "order"; state.type = "all"; state.limit = 0; state.paperStart = 0;
     var secList = questions.filter(function(x){ return String(x.section) === String(sec) && !isEasy(x.qid); });
     const q = secList.filter(function(x){ return !x.is_real; }).sort(byQid)[0] || secList.sort(byQid)[0];
     if(!q) return; state.chapter = String(q.chapter); state.cur = null; renderSide(); renderQuiz(); startQuestion(q);
+    syncFilters();
     if (window.closeSide) closeSide();
   });
   $("cntAll").parentElement.classList.toggle("on", state.chapter==="all");
@@ -1894,14 +1904,15 @@ function renderSide(){
 
 function renderQuiz(){
   const p = pool();
+  renderScopeBar(p);
   renderQNav();
   $("qPos").textContent = p.length ? ("可选 " + p.length + " 题") : "无题";
   if (!state.cur) {
     var qmb = $("qMarkBar"); if (qmb) qmb.hidden = true;
     const done = p.filter(q=>isDoneQ(q.qid)).length;
     $("qType").textContent = "—";
-    $("qSource").textContent = p.length ? ("本范围 " + p.length + " 题，已练 " + done + " 题") : "该范围暂无题目，换个章节或题型";
-    $("qStem").textContent = p.length ? "点「开始 / 下一题」出题。" : "暂无题目。";
+    $("qSource").textContent = p.length ? ("本范围 " + p.length + " 题，已练 " + done + " 题") : "当前范围 0 题";
+    $("qStem").textContent = p.length ? "点「开始 / 下一题」出题。" : emptyPoolMessage();
     $("qOpts").innerHTML = "";
     $("qOpts").hidden = false;
     $("btnSubmit").textContent = "开始";
@@ -2032,6 +2043,7 @@ function restoreAnswerIfAny(q){
 }
 function startQuestion(q){
   state.cur = q; state.picked = new Set(); state.answered = false; state.restored = false; state.t0 = Date.now();
+  try{ renderScopeBar(pool()); }catch(e){}
   savePos(q);
   renderQuestion();
   if (!V3.recite) restoreAnswerIfAny(q);
@@ -2455,6 +2467,7 @@ function renderResult(q, r){
   $("btnNextBtn").hidden = false;
   $("qHint").textContent = restoredNow ? "这里是上次答题记录；要重新作答点「重做本题」，否则回车进入下一题" : "回车进入下一题";
   var rb = $("btnRedoQ"); if (rb) rb.onclick = redoCurrent;
+  if (typeof renderScopeBar === "function") renderScopeBar(pool());
 }
 
 
@@ -2583,12 +2596,65 @@ function renderHome(){
   v3RenderDaily();
 }
 
+var MODE_LABEL = {order:"顺序练习", wrong:"错题重练", due:"今日到期", doubt:"有疑问", easy:"已标简单", fav:"收藏夹", new:"未做练习", random:"随机练习", mist:"高频错题", real:"真题模拟", paper:"组卷测试", daily:"每日一练", kw:"搜索"};
+function scopeModeName(){
+  if (state.mode === "order" && state.chapter !== "all") return "章节练习";
+  if (state.mode === "order" && state.type && state.type !== "all") return "题型练习";
+  return MODE_LABEL[state.mode] || "顺序练习";
+}
+function paperDoneCount(p){
+  var n = 0; for (var i = 0; i < p.length; i++) if (isDoneQ(p[i].qid)) n++;
+  return n;
+}
+function paperElapsedText(){
+  var sec = state.paperStart ? Math.max(0, Math.floor((Date.now() - state.paperStart) / 1000)) : 0;
+  var m = Math.floor(sec / 60), s = sec % 60;
+  return ("0" + m).slice(-2) + ":" + ("0" + s).slice(-2);
+}
+function updatePaperTimer(){
+  var el = $("scopeTimer"); if (!el || state.mode !== "paper") return;
+  el.textContent = "已用时 " + paperElapsedText();
+}
+function renderScopeBar(p){
+  var sb = $("scopeBar"); if (!sb) return;
+  if (!p) p = pool();
+  var name = scopeModeName();
+  var typeName = ({single:"单选题", multi:"多选题", case:"案例题"})[state.type] || "全部题型";
+  var chName = state.chapter !== "all" ? ("第 " + state.chapter + " 章") : "全部章节";
+  var detail = chName + " · " + typeName;
+  if (state.mode === "real") detail = "历年真题 · 按年份从新到旧 · " + chName + " · " + typeName;
+  else if (state.mode === "mist") detail = "累计答错 2 次及以上 · " + chName + " · " + typeName;
+  else if (state.mode === "new") detail = "还没做过的题 · " + chName + " · " + typeName;
+  else if (state.mode === "random") detail = "全部范围打乱顺序（题量不变）· " + chName + " · " + typeName;
+  else if (state.mode === "paper") detail = "随机 30 题 · " + chName + " · 已答 " + paperDoneCount(p) + "/" + p.length + " · <span id='scopeTimer'>已用时 " + paperElapsedText() + "</span>";
+  else if (state.mode === "order" && state.chapter !== "all") detail = "按章节顺序刷 · " + chName + " · " + typeName;
+  else if (state.mode === "order" && state.type && state.type !== "all") detail = "按题型专项练习 · " + chName + " · " + typeName;
+  else if (state.mode === "order") detail = "全部题按章节/小节顺序排列 · " + chName + " · " + typeName;
+  else if (state.mode === "wrong" || state.mode === "doubt" || state.mode === "fav" || state.mode === "due" || state.mode === "easy" || state.mode === "daily") detail = chName + " · " + typeName;
+  $("scopeName").textContent = name;
+  $("scopeDetail").innerHTML = detail;
+  $("scopeCount").textContent = p.length ? ("共 " + p.length + " 题") : "0 题";
+  if (state.mode === "paper") updatePaperTimer();
+}
+function emptyPoolMessage(){
+  if (state.mode === "mist") return "还没有累计答错 2 次以上的题：同一道题答错 2 次后会自动进入高频错题。";
+  if (state.mode === "wrong") return "错题本还是空的：答错的题会自动收进来。";
+  if (state.mode === "fav") return "收藏夹还是空的：做题时点「☆ 收藏」就会出现在这里。";
+  if (state.mode === "doubt") return "还没有标「有疑问」的题：做题时点「? 有疑问」就会收进来。";
+  if (state.mode === "due") return "今天没有到期复习的题，去「顺序练习」或「未做练习」继续刷吧。";
+  if (state.mode === "new") return "这个范围的题都已经做过了，可以去「错题重练」或「今日到期」。";
+  if (state.mode === "real") return "当前题库没有符合筛选条件的真题。";
+  return "这个范围暂时没有题，换个章节、题型或入口试试。";
+}
+setInterval(function(){ if (state.view === "quiz" && state.mode === "paper") updatePaperTimer(); }, 1000);
+
 function goQuiz(mode, type, chapter){
   if (type !== undefined) state.type = type;
   if (chapter !== undefined) state.chapter = chapter;
   state.mode = mode;
   state.seed = Date.now() % 100000;
   state.limit = (mode === "paper") ? 30 : (mode === "daily" ? 10 : 0);
+  state.paperStart = (mode === "paper") ? Date.now() : 0;
   state.cur = null; state.answered = false;
   switchView("quiz");
   renderSide(); renderQuiz();
@@ -2599,7 +2665,7 @@ function goQuiz(mode, type, chapter){
 function startAuto(){
   var p = pool();
   if (!p.length){
-    $("qHint").textContent = "这个范围暂时没有题，换个入口试试。";
+    $("qHint").textContent = emptyPoolMessage();
     return;
   }
   startQuestion(p[0]);
@@ -2670,6 +2736,84 @@ function openSettings(){
   $("opReset").onclick = function(){ close(); $("btnReset").click(); };
 }
 
+function openChapterPicker(){
+  if ($("cpMask")) return;
+  var stats = {}, done = {};
+  questions.forEach(function(q){
+    if (isEasy(q.qid)) return;
+    stats[q.chapter] = (stats[q.chapter] || 0) + 1;
+    if (isDoneQ(q.qid)) done[q.chapter] = (done[q.chapter] || 0) + 1;
+  });
+  var chapters = (KP && KP.chapters && KP.chapters.length) ? KP.chapters.slice() : [];
+  if (!chapters.length){
+    var nums = {}; questions.forEach(function(q){ if (q.chapter != null) nums[q.chapter] = 1; });
+    chapters = Object.keys(nums).sort(function(a,b){ return Number(a) - Number(b); }).map(function(c){ return {chapter:c, title:""}; });
+  }
+  var subjName = SUBJECT === "guanli" ? "一建管理" : "一建通信实务";
+  var m = document.createElement("div");
+  m.className = "mask"; m.id = "cpMask";
+  var rows = chapters.map(function(c){
+    var n = stats[c.chapter] || 0, d = done[c.chapter] || 0;
+    var pct = n ? Math.round(d / n * 100) : 0;
+    return '<button type="button" class="cc-row" data-cp-ch="' + esc(String(c.chapter)) + '"' + (n ? '' : ' disabled') + '>' +
+      '<span class="cc-t"><b>第 ' + esc(String(c.chapter)) + ' 章</b> ' + esc(c.title || "") + '<small>共 ' + n + ' 题 · 已练 ' + d + ' 题 · ' + pct + '%</small></span>' +
+      '<span class="cc-act">进入本章</span></button>';
+  }).join("");
+  m.innerHTML = '<div class="sheet cc-sheet"><h3>章节练习 · 选择章节</h3>' +
+    '<div class="cc-tip">' + esc(subjName) + '：点一个章节进入按章刷题；进入后左侧还能点小节，从该节第一题开始。</div>' +
+    '<div id="cpList">' + (rows || '<div class="empty">暂无章节</div>') + '</div>' +
+    '<button type="button" class="close" id="cpClose">取消</button></div>';
+  document.body.appendChild(m);
+  function close(){ m.remove(); }
+  m.onclick = function(e){ if (e.target === m) close(); };
+  $("cpClose").onclick = close;
+  $("cpList").onclick = function(e){
+    var b = e.target && e.target.closest ? e.target.closest(".cc-row") : null;
+    if (!b || b.disabled) return;
+    var ch = b.getAttribute("data-cp-ch");
+    close();
+    goQuiz("order", "all", ch);
+  };
+}
+function openTypePicker(){
+  if ($("tpMask")) return;
+  var defs = [
+    {t:"single", name:"单选题", desc:"每题只有 1 个正确选项"},
+    {t:"multi", name:"多选题", desc:"少选得部分分，错选不得分"},
+    {t:"case", name:"案例题", desc:"先写要点，再对照参考答案自评"}
+  ];
+  var counts = {}, done = {};
+  questions.forEach(function(q){
+    if (isEasy(q.qid)) return;
+    if (q.type !== "single" && q.type !== "multi" && q.type !== "case") return;
+    counts[q.type] = (counts[q.type] || 0) + 1;
+    if (isDoneQ(q.qid)) done[q.type] = (done[q.type] || 0) + 1;
+  });
+  var subjName = SUBJECT === "guanli" ? "一建管理" : "一建通信实务";
+  var m = document.createElement("div");
+  m.className = "mask"; m.id = "tpMask";
+  var rows = defs.map(function(x){
+    var n = counts[x.t] || 0, d = done[x.t] || 0;
+    return '<button type="button" class="cc-row" data-tp-type="' + x.t + '"' + (n ? '' : ' disabled') + '>' +
+      '<span class="cc-t"><b>' + x.name + '</b> ' + x.desc + '<small>共 ' + n + ' 题 · 已练 ' + d + ' 题' + (n ? '' : ' · 当前题库暂无') + '</small></span>' +
+      '<span class="cc-act">' + (n ? "开始" : "—") + '</span></button>';
+  }).join("");
+  m.innerHTML = '<div class="sheet cc-sheet"><h3>题型练习 · 选择题型</h3>' +
+    '<div class="cc-tip">' + esc(subjName) + '：选一个题型后，只在当前题库的该题型里出题。</div>' +
+    '<div id="tpList">' + rows + '</div>' +
+    '<button type="button" class="close" id="tpClose">取消</button></div>';
+  document.body.appendChild(m);
+  function close(){ m.remove(); }
+  m.onclick = function(e){ if (e.target === m) close(); };
+  $("tpClose").onclick = close;
+  $("tpList").onclick = function(e){
+    var b = e.target && e.target.closest ? e.target.closest(".cc-row") : null;
+    if (!b || b.disabled) return;
+    var t = b.getAttribute("data-tp-type");
+    close();
+    goQuiz("order", t, "all");
+  };
+}
 function bindHome(){
   document.querySelectorAll("#view-home [data-act]").forEach(function(b){
     b.onclick = function(){
@@ -2679,21 +2823,14 @@ function bindHome(){
       if (a === "doubt")  return goQuiz("doubt");
       if (a === "due")    return goQuiz("due");
       if (a === "setting") return openSettings();
-      if (a === "chapter"){
-        switchView("quiz");
-        state.mode = "order"; state.cur = null; state.answered = false;
-        renderSide(); renderQuiz();
-        var hint0 = $("qHint");
-        if (hint0) hint0.textContent = "在左侧章节列表点一节，就从那一节开始刷。";
-        return;
-      }
+      if (a === "chapter") return openChapterPicker();
       if (a === "order")  return goQuiz("order", "all", "all");
       if (a === "new")    return goQuiz("new",   "all", "all");
       if (a === "random") return goQuiz("random","all", "all");
       if (a === "mist")   return goQuiz("mist",  "all", "all");
       if (a === "real")   return goQuiz("real",  "all", "all");
       if (a === "paper")  return goQuiz("paper", "all", "all");
-      if (a === "type")   return goQuiz("order", "all", "all");
+      if (a === "type")   return openTypePicker();
     };
   });
   $("homeGo").onclick = function(){
@@ -2722,6 +2859,7 @@ function refreshHeader(){
   const done = questions.filter(q=>isDoneQ(q.qid)).length;
   $("hdrStat").textContent = "已练 " + done + " / " + questions.length;
   paintChapLines();
+  if (typeof renderScopeBar === "function") renderScopeBar(pool());
 }
 
 function renderStats(){
@@ -3110,10 +3248,10 @@ function v3LogAnswer(good){
 $("tabs").onclick = e => { const b=e.target.closest("button"); if(b) switchView(b.dataset.view); };
 $("typeFilter").onclick = e => { const b=e.target.closest("button"); if(!b) return;
   state.type=b.dataset.type; $("typeFilter").querySelectorAll("button").forEach(x=>x.classList.toggle("on", x===b));
-  state.cur=null; state.answered=false; renderQuiz(); if (window.closeSide) closeSide(); };
+  syncFilters(); state.cur=null; state.answered=false; renderSide(); renderQuiz(); if (window.closeSide) closeSide(); };
 $("modeFilter").onclick = e => { const b=e.target.closest("button"); if(!b) return;
-  state.mode=b.dataset.mode; $("modeFilter").querySelectorAll("button").forEach(x=>x.classList.toggle("on", x===b));
-  state.cur=null; state.answered=false; renderQuiz(); if (window.closeSide) closeSide(); };
+  state.mode=b.dataset.mode; state.limit=0; state.paperStart=0; $("modeFilter").querySelectorAll("button").forEach(x=>x.classList.toggle("on", x===b));
+  syncFilters(); state.cur=null; state.answered=false; renderSide(); renderQuiz(); if (window.closeSide) closeSide(); };
 function closeSide(){
   try{ var a=document.querySelector("main > aside"); if(a) a.classList.remove("open"); }catch(e){}
 }
@@ -3123,7 +3261,7 @@ function updateSideSum(){
     var sum=document.getElementById("sideSum"); if(!sum) return;
     var ch = state.chapter==="all" ? "全部章节" : ("第 " + state.chapter + " 章");
     var tp = ({all:"全部题型",single:"单选",multi:"多选",case:"案例"})[state.type] || "全部题型";
-    var md = ({order:"顺序",wrong:"错题重练",due:"今日到期",doubt:"有疑问",easy:"已标简单",fav:"收藏夹",new:"未做练习",random:"随机练习",mist:"高频错题",real:"真题模拟",paper:"组卷测试",daily:"每日一练",kw:"搜索"})[state.mode] || "顺序";
+    var md = state.mode === "order" ? (state.chapter !== "all" ? "章节练习" : ((state.type && state.type !== "all") ? "题型练习" : "顺序")) : (({order:"顺序",wrong:"错题重练",due:"今日到期",doubt:"有疑问",easy:"已标简单",fav:"收藏夹",new:"未做练习",random:"随机练习",mist:"高频错题",real:"真题模拟",paper:"组卷测试",daily:"每日一练",kw:"搜索"})[state.mode] || "顺序");
     sum.textContent = ch + " · " + tp + " · " + md;
   }catch(e){}
 }
