@@ -493,6 +493,12 @@ body.night .rcopt.ok{background:#16301F}
   .brand svg{width:16px;height:16px;flex:0 0 16px}
   main > aside > .side-bar{font-size:12.5px}
 }
+
+/* ==== 每题问题反馈框 ==== */
+.fbblock .fbtip{font-weight:400;font-size:11.5px;color:var(--muted);margin-left:6px}
+.fbinput{display:block;width:100%;box-sizing:border-box;min-height:76px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:9px 10px;font:inherit;font-size:13.5px;line-height:1.6;background:var(--card);color:var(--text);outline:none}
+.fbinput:focus{border-color:#2F6BC4;box-shadow:0 0 0 2px rgba(47,107,196,.15)}
+.fbstat{font-size:11.5px;color:var(--muted);margin-top:4px}
 </style>
 <meta name="theme-color" content="#1d4ed8">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1406,6 +1412,21 @@ function posKey(){ return SUBJECT === "guanli" ? "yjt-guanli1-pos-v1" : LS_POS; 
 function logKey(){ return SUBJECT === "guanli" ? "yjt-guanli1-log-v1" : "yjt-log-v1"; }
 function dailyKey(){ return SUBJECT === "guanli" ? "yjt-guanli1-daily-v1" : "yjt-daily-v1"; }
 function ckPosKey(){ return SUBJECT === "guanli" ? "yjtgl1pos" : "yjtpos"; }
+let FB = {};
+function fbKey(){ return SUBJECT === "guanli" ? "yjt-guanli1-fb-v1" : "yjt-tongxin-fb-v1"; }
+function loadFeedback(){
+  try { var o = JSON.parse(localStorage.getItem(fbKey()) || "{}"); FB = (o && typeof o === "object" && !Array.isArray(o)) ? o : {}; }
+  catch(e){ FB = {}; }
+}
+function saveFeedback(){ try{ localStorage.setItem(fbKey(), JSON.stringify(FB)); }catch(e){} }
+function escAttr(s){ return esc(String(s == null ? "" : s)).replace(/"/g, "&quot;"); }
+function fbBlockHtml(q){
+  var val = FB[q.qid] || "";
+  return '<div class="block fbblock"><div class="lab">问题反馈<span class="fbtip">发现题干、选项、答案或解析有问题，可写在这里（仅保存在本机）</span></div>' +
+    '<textarea class="fbinput" data-fb-qid="' + escAttr(q.qid) + '" rows="3" placeholder="请写下具体问题，例如：选项 B 有误 / 答案与教材不一致……（可不填）">' + esc(val) + '</textarea>' +
+    '<div class="fbstat" data-fb-stat>' + (val ? '已保存 · 仅保存在本机' : '写完后自动保存 · 仅保存在本机') + '</div></div>';
+}
+loadFeedback();
 const TYPE_NAME = {single:"单选", multi:"多选", case:"案例"};
 const MASTERY = ["unknown","cannot_start","can_recognize","can_explain","can_solve_slowly","exam_ready"];
 const MASTERY_NAME = {unknown:"未测",cannot_start:"无从下手",can_recognize:"只能认出",can_explain:"能说不能写",can_solve_slowly:"能做但超时",exam_ready:"限时可得分"};
@@ -1521,6 +1542,7 @@ function applySubject(id, opts){
   if (typeof KP_ALL !== "undefined" && KP_ALL[id]) KP = KP_ALL[id];
   resetStateForSubject();
   PROG = loadProgress();
+  loadFeedback();
   updateSubjectChrome();
   switchView("home");
   renderSide(); renderQuiz(); refreshHeader();
@@ -1541,6 +1563,23 @@ function initBankPayload(obj){
   bindSubjectBar();
   return true;
 }
+function bindFeedbackInputs(){
+  if (window.__fbBound) return; window.__fbBound = true;
+  document.addEventListener("input", function(e){
+    var ta = e.target;
+    if (!ta || !ta.classList || !ta.classList.contains("fbinput")) return;
+    var qid = ta.getAttribute("data-fb-qid"); if (!qid) return;
+    if (ta.value.trim()) FB[qid] = ta.value; else delete FB[qid];
+    saveFeedback();
+    var st = ta.parentNode ? ta.parentNode.querySelector("[data-fb-stat]") : null;
+    if (st) st.textContent = ta.value.trim() ? "已保存 · 仅保存在本机" : "写完后自动保存 · 仅保存在本机";
+  });
+  document.addEventListener("change", function(e){
+    var ta = e.target;
+    if (ta && ta.classList && ta.classList.contains("fbinput")) saveFeedback();
+  });
+}
+bindFeedbackInputs();
 function bindSubjectBar(){
   var bar = $("subjBar"); if (!bar || bar.getAttribute("data-bound") === "1") return;
   bar.setAttribute("data-bound", "1");
@@ -2185,7 +2224,7 @@ function renderResult(q, r){
         · 记忆稳定度 ${(PROG[q.qid]||{}).S || "—"}
         · 记忆难度 ${(PROG[q.qid]||{}).D || "—"} / 10
         · 累计复习 ${(PROG[q.qid]||{}).reps || 0} 次，忘 ${(PROG[q.qid]||{}).lapses || 0} 次</div>
-      </div>`;
+      </div>${fbBlockHtml(q)}`;
   $("qResult").hidden = false;
   $("btnSubmit").hidden = true;
   $("btnNextBtn").hidden = false;
@@ -2748,7 +2787,7 @@ function v3RenderRecite(q){
     '<div class="block"><div class="lab">解析</div><div>' + mdToHtml(q.analysis || "—") + imgHtml(src, "原卷表格") +
     '<p style="color:var(--muted);font-size:12.5px;margin-top:6px">定位：' + esc(q.locator || "—") + '。条文与数值请回教材复核。</p></div></div>' +
     '<div class="block"><div class="lab">巧记</div>' + memo + '</div>' +
-    '<div class="block"><div class="lab">平行对比</div>' + cmp + '</div>';
+    '<div class="block"><div class="lab">平行对比</div>' + cmp + '</div>' + fbBlockHtml(q);
   $("qResult").hidden = false;
   $("qOpts").hidden = true;
   $("btnSubmit").hidden = true;
@@ -2911,7 +2950,7 @@ document.addEventListener("keydown", e=>{
 });
 
 $("btnExport").onclick = ()=>{
-  const blob = new Blob([JSON.stringify({version:1, exported_at:today(), progress:PROG}, null, 2)], {type:"application/json"});
+  const blob = new Blob([JSON.stringify({version:1, exported_at:today(), subject:SUBJECT, progress:PROG, feedback:FB}, null, 2)], {type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
   a.download = "刷题进度_" + today() + ".json"; a.click(); URL.revokeObjectURL(a.href);
 };
@@ -2920,7 +2959,7 @@ $("fileProg").onchange = e => {
   const f=e.target.files[0]; if(!f) return;
   const r=new FileReader(); r.onload=()=>{ try{
     const d=JSON.parse(r.result); const p = d.progress || d;
-    PROG = p; saveProgress(PROG); refreshHeader(); renderSide(); renderStats(); alert("进度已导入：" + Object.keys(PROG).length + " 题");
+    PROG = p; saveProgress(PROG); if (d.feedback && typeof d.feedback === "object" && !Array.isArray(d.feedback)) { FB = d.feedback; saveFeedback(); } refreshHeader(); renderSide(); renderStats(); alert("进度已导入：" + Object.keys(PROG).length + " 题");
   }catch(err){ alert("文件不是有效 JSON：" + err.message); } };
   r.readAsText(f, "utf-8"); e.target.value="";
 };
