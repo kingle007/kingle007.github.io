@@ -1,1 +1,1 @@
-2026-12-31T10:15:00Z deploy v37 remove duplicate grade
+2026-12-31T10:40:00Z deploy v38 easy nav green
