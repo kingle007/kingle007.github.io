@@ -498,7 +498,9 @@ body.night .rcopt.ok{background:#16301F}
 .fbblock .fbtip{font-weight:400;font-size:11.5px;color:var(--muted);margin-left:6px}
 .fbinput{display:block;width:100%;box-sizing:border-box;min-height:76px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:9px 10px;font:inherit;font-size:13.5px;line-height:1.6;background:var(--card);color:var(--text);outline:none}
 .fbinput:focus{border-color:#2F6BC4;box-shadow:0 0 0 2px rgba(47,107,196,.15)}
-.fbstat{font-size:11.5px;color:var(--muted);margin-top:4px}
+.fbrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.fbsend{padding:7px 16px;font-size:13px}
+.fbstat{font-size:11.5px;color:var(--muted);margin-top:0}
 </style>
 <meta name="theme-color" content="#1d4ed8">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -767,6 +769,8 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
   var STATIC_BASE = "https://tikufuwu-d4glch2hxd0cfd9be-1531130002.tcloudbaseapp.com";
   // 激活登记接口：首次激活把码和设备绑在一起，换设备会被拒（复用 /api 路由，不走数据库）
   var LIC_API = "https://tikufuwu-d4glch2hxd0cfd9be.service.tcloudbase.com/api/lic/activate";
+  // 客户问题反馈提交接口（只提交反馈内容，不提交做题进度）
+  var FEEDBACK_API = "https://tikufuwu-d4glch2hxd0cfd9be.service.tcloudbase.com/api/feedback/submit";
   var LIC_EPOCH = Date.UTC(2026, 0, 1) / 86400000;   // 与服务端签发口径一致
   var LIC_PERM = 0xffffffff;
   var revuCache = null, revuAt = 0, revuPulling = false, revuOk = false;
@@ -1370,8 +1374,32 @@ window.QZ_PUBKEY = "RYMCRNQBGpJRvxMAF9lRYXF5nD4PjTEZQjq/Pj+r0fI=";
     });
   }
 
+  /* 客户提交问题反馈：带上本机激活 codeId 与设备标识，云端自动关联客户名称；优先 POST，失败回退 JSONP */
+  function submitFeedback(data) {
+    var info = (global.QZ && global.QZ.licenseInfo) ? global.QZ.licenseInfo() : null;
+    if (!info || !info.codeId) return Promise.reject(new Error("NO_LICENSE"));
+    var payload = {}, k;
+    if (data) for (k in data) if (Object.prototype.hasOwnProperty.call(data, k)) payload[k] = data[k];
+    payload.codeId = info.codeId;
+    payload.dev = deviceId().slice(0, 12);
+    var body = JSON.stringify(payload);
+    var p = null;
+    try {
+      p = fetch(FEEDBACK_API, {
+        method: "POST",
+        headers: { "content-type": "application/json; charset=UTF-8" },
+        body: body
+      }).then(function (res) {
+        return res.json().catch(function () { return { ok: false, msg: "服务端返回异常" }; });
+      });
+    } catch (e) { p = null; }
+    if (!p) return jsonpUrl(FEEDBACK_API, payload, 15000);
+    return p.catch(function () { return jsonpUrl(FEEDBACK_API, payload, 15000); });
+  }
+
   global.QZ = {
     guard: guard,
+    submitFeedback: submitFeedback,
     hideGate: hideGate,
     showGate: showGate,
     decryptBytes: decryptBytes,
@@ -1413,18 +1441,29 @@ function logKey(){ return SUBJECT === "guanli" ? "yjt-guanli1-log-v1" : "yjt-log
 function dailyKey(){ return SUBJECT === "guanli" ? "yjt-guanli1-daily-v1" : "yjt-daily-v1"; }
 function ckPosKey(){ return SUBJECT === "guanli" ? "yjtgl1pos" : "yjtpos"; }
 let FB = {};
+let FB_META = {};
 function fbKey(){ return SUBJECT === "guanli" ? "yjt-guanli1-fb-v1" : "yjt-tongxin-fb-v1"; }
+function fbMetaKey(){ return SUBJECT === "guanli" ? "yjt-guanli1-fbmeta-v1" : "yjt-tongxin-fbmeta-v1"; }
 function loadFeedback(){
   try { var o = JSON.parse(localStorage.getItem(fbKey()) || "{}"); FB = (o && typeof o === "object" && !Array.isArray(o)) ? o : {}; }
   catch(e){ FB = {}; }
+  try { var m = JSON.parse(localStorage.getItem(fbMetaKey()) || "{}"); FB_META = (m && typeof m === "object" && !Array.isArray(m)) ? m : {}; }
+  catch(e){ FB_META = {}; }
 }
-function saveFeedback(){ try{ localStorage.setItem(fbKey(), JSON.stringify(FB)); }catch(e){} }
+function saveFeedback(){ try{ localStorage.setItem(fbKey(), JSON.stringify(FB)); localStorage.setItem(fbMetaKey(), JSON.stringify(FB_META)); }catch(e){} }
 function escAttr(s){ return esc(String(s == null ? "" : s)).replace(/"/g, "&quot;"); }
+function fbStatText(qid, editing){
+  var v = String(editing === undefined ? (FB[qid] || "") : editing).trim();
+  if (!v) return "写完后点「提交反馈」· 仅保存在本机";
+  var m = FB_META[qid];
+  if (m && m.submitted === v) return "已提交 · 后台已收到";
+  return "已保存在本机，尚未提交";
+}
 function fbBlockHtml(q){
   var val = FB[q.qid] || "";
-  return '<div class="block fbblock"><div class="lab">问题反馈<span class="fbtip">发现题干、选项、答案或解析有问题，可写在这里（仅保存在本机）</span></div>' +
-    '<textarea class="fbinput" data-fb-qid="' + escAttr(q.qid) + '" rows="3" placeholder="请写下具体问题，例如：选项 B 有误 / 答案与教材不一致……（可不填）">' + esc(val) + '</textarea>' +
-    '<div class="fbstat" data-fb-stat>' + (val ? '已保存 · 仅保存在本机' : '写完后自动保存 · 仅保存在本机') + '</div></div>';
+  return '<div class="block fbblock"><div class="lab">问题反馈<span class="fbtip">发现题干、选项、答案或解析有问题，写在这里后点「提交反馈」发给老师（最多 800 字）</span></div>' +
+    '<textarea class="fbinput" data-fb-qid="' + escAttr(q.qid) + '" rows="3" maxlength="800" placeholder="请写下具体问题，例如：选项 B 有误 / 答案与教材不一致……（可不填）">' + esc(val) + '</textarea>' +
+    '<div class="fbrow"><button type="button" class="btn sm fbsend" data-fb-send="' + escAttr(q.qid) + '">提交反馈</button><span class="fbstat" data-fb-stat>' + esc(fbStatText(q.qid)) + '</span></div></div>';
 }
 loadFeedback();
 const TYPE_NAME = {single:"单选", multi:"多选", case:"案例"};
@@ -1572,11 +1611,59 @@ function bindFeedbackInputs(){
     if (ta.value.trim()) FB[qid] = ta.value; else delete FB[qid];
     saveFeedback();
     var st = ta.parentNode ? ta.parentNode.querySelector("[data-fb-stat]") : null;
-    if (st) st.textContent = ta.value.trim() ? "已保存 · 仅保存在本机" : "写完后自动保存 · 仅保存在本机";
+    if (st) st.textContent = fbStatText(qid, ta.value);
   });
   document.addEventListener("change", function(e){
     var ta = e.target;
     if (ta && ta.classList && ta.classList.contains("fbinput")) saveFeedback();
+  });
+  document.addEventListener("click", function(e){
+    var btn = e.target && e.target.closest ? e.target.closest("[data-fb-send]") : null;
+    if (!btn || btn.disabled) return;
+    var qid = btn.getAttribute("data-fb-send") || "";
+    var block = btn.closest ? btn.closest(".fbblock") : null;
+    var ta = block ? block.querySelector(".fbinput") : document.querySelector('.fbinput[data-fb-qid="' + qid + '"]');
+    var stat = block ? block.querySelector("[data-fb-stat]") : null;
+    var val = ta ? ta.value.trim() : String(FB[qid] || "").trim();
+    if (!val) { if (stat) stat.textContent = "请先写下反馈内容再点提交"; if (ta) ta.focus(); return; }
+    if (typeof QZ === "undefined" || !QZ.submitFeedback || !QZ.licenseInfo || !QZ.licenseInfo()) {
+      if (stat) stat.textContent = "当前环境未连接授权服务，已保存在本机";
+      return;
+    }
+    var q = null;
+    for (var i = 0; i < questions.length; i++) if (questions[i].qid === qid) { q = questions[i]; break; }
+    if (!q && state.cur && state.cur.qid === qid) q = state.cur;
+    q = q || {};
+    var secT = String(q.section || "");
+    var secObj = (KP.sections || []).find(function(x){ return String(x.section) === secT; });
+    var qsection = secT + (secObj && secObj.title && secObj.title !== secT ? " " + secObj.title : "");
+    var ua = String(navigator.userAgent || "");
+    var clientTag = /Android/i.test(ua) ? "android" : (/iPhone|iPad|iPod/i.test(ua) ? "iphone" : (/Windows|Macintosh|Linux/i.test(ua) ? "desktop" : "other"));
+    btn.disabled = true; btn.textContent = "提交中…";
+    if (stat) stat.textContent = "正在提交到后台…";
+    QZ.submitFeedback({
+      subject: SUBJECT,
+      qid: qid,
+      qtitle: String(q.stem || "").replace(/\s+/g, " ").slice(0, 180),
+      qsection: qsection.slice(0, 80),
+      content: val,
+      client: clientTag
+    }).then(function(d){
+      btn.disabled = false; btn.textContent = "提交反馈";
+      if (d && d.ok) {
+        if (ta) { if (ta.value.trim()) FB[qid] = ta.value; else delete FB[qid]; }
+        FB_META[qid] = { submitted: val, at: Date.now(), id: d.id || 0 };
+        saveFeedback();
+        if (stat) stat.textContent = fbStatText(qid);
+        btn.textContent = "已提交";
+        setTimeout(function(){ try { btn.textContent = "提交反馈"; } catch (e) {} }, 1800);
+      } else {
+        if (stat) stat.textContent = "提交失败：" + ((d && d.msg) || "网络异常") + " · 已保存在本机";
+      }
+    }).catch(function(){
+      btn.disabled = false; btn.textContent = "提交反馈";
+      if (stat) stat.textContent = "提交失败：网络异常 · 已保存在本机，可稍后重试";
+    });
   });
 }
 bindFeedbackInputs();
@@ -2950,7 +3037,7 @@ document.addEventListener("keydown", e=>{
 });
 
 $("btnExport").onclick = ()=>{
-  const blob = new Blob([JSON.stringify({version:1, exported_at:today(), subject:SUBJECT, progress:PROG, feedback:FB}, null, 2)], {type:"application/json"});
+  const blob = new Blob([JSON.stringify({version:1, exported_at:today(), subject:SUBJECT, progress:PROG, feedback:FB, feedback_meta:FB_META}, null, 2)], {type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
   a.download = "刷题进度_" + today() + ".json"; a.click(); URL.revokeObjectURL(a.href);
 };
@@ -2959,7 +3046,7 @@ $("fileProg").onchange = e => {
   const f=e.target.files[0]; if(!f) return;
   const r=new FileReader(); r.onload=()=>{ try{
     const d=JSON.parse(r.result); const p = d.progress || d;
-    PROG = p; saveProgress(PROG); if (d.feedback && typeof d.feedback === "object" && !Array.isArray(d.feedback)) { FB = d.feedback; saveFeedback(); } refreshHeader(); renderSide(); renderStats(); alert("进度已导入：" + Object.keys(PROG).length + " 题");
+    PROG = p; saveProgress(PROG); if (d.feedback && typeof d.feedback === "object" && !Array.isArray(d.feedback)) { FB = d.feedback; if (d.feedback_meta && typeof d.feedback_meta === "object" && !Array.isArray(d.feedback_meta)) FB_META = d.feedback_meta; saveFeedback(); } refreshHeader(); renderSide(); renderStats(); alert("进度已导入：" + Object.keys(PROG).length + " 题");
   }catch(err){ alert("文件不是有效 JSON：" + err.message); } };
   r.readAsText(f, "utf-8"); e.target.value="";
 };
