@@ -92,7 +92,19 @@ body.night #btnNextBtn{background:#172B45;border-color:#3E68A8;color:#9CC4FF}
 .hint{color:var(--muted);font-size:12.5px}
 
 .result{margin-top:18px;border-top:1px solid var(--line);padding-top:16px}
-.verdict{display:flex;align-items:baseline;gap:10px;font-size:14px;margin-bottom:14px}
+.verdict{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;font-size:14px;margin-bottom:14px}
+.verdict .prevnote{font-size:12px;color:var(--muted)}
+.verdict #btnRedoQ{margin-left:auto;padding:5px 12px;min-height:32px;font-size:12.5px}
+.cc-sheet{max-width:430px;max-height:82vh;overflow:auto}
+.cc-tip{font-size:12.5px;line-height:1.55;color:var(--muted);margin:0 0 12px}
+.cc-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:9px;padding:10px 12px;margin-bottom:8px;font-size:13.5px;color:var(--ink);cursor:pointer;font-family:inherit}
+.cc-row:hover:not(:disabled){border-color:var(--accent)}
+.cc-row:disabled{opacity:.55;cursor:default}
+.cc-row .cc-t{display:flex;flex-direction:column;gap:2px;line-height:1.4}
+.cc-row .cc-t small{font-size:11.5px;color:var(--muted)}
+.cc-row .cc-act{flex-shrink:0;font-size:12.5px;color:var(--wrong);font-weight:600}
+.cc-row:disabled .cc-act{color:var(--muted);font-weight:400}
+body.night .cc-row{background:#1E2733;color:var(--ink);border-color:var(--line)}
 .verdict b{font-size:16px}
 .verdict .ok{color:var(--right)}
 .verdict .no{color:var(--wrong)}
@@ -561,6 +573,7 @@ body.night .rcopt.ok{background:#16301F}
       <button id="btnImport">导入进度 JSON</button>
       <button id="btnImportBank">导入题库 JSON/CSV</button>
       <button id="btnReset">清空进度</button>
+      <button id="btnClearChapter">按章节清空答题记录</button>
       <input type="file" id="fileProg" accept=".json,.csv" hidden>
       <input type="file" id="fileBank" accept=".json,.csv" hidden>
     </div>
@@ -1900,10 +1913,129 @@ function renderQuiz(){
   renderQuestion(); renderQNav(); syncPrevBtn();
 }
 
+function hasAnswerRecord(qid){
+  var it = PROG[qid];
+  return !!(it && (it.last_result || it.last_date));
+}
+function stripAnswerFields(it){
+  var keep = {};
+  if (it && it.fav) keep.fav = true;
+  if (it && it.doubt) keep.doubt = true;
+  if (it && it.diff) keep.diff = it.diff;
+  return keep;
+}
+function redoCurrent(){
+  var q = state.cur; if (!q) return;
+  var it = PROG[q.qid];
+  if (it){
+    var keep = stripAnswerFields(it);
+    if (keep.fav || keep.doubt || keep.diff) PROG[q.qid] = keep; else delete PROG[q.qid];
+    saveProgress(PROG);
+  }
+  state.picked = new Set(); state.answered = false; state.restored = false; state.t0 = Date.now();
+  renderQuestion(); renderQNav(); syncPrevBtn(); renderSide(); refreshHeader(); paintQNav();
+}
+function clearChapterRecords(ch){
+  var removed = 0, i;
+  for (i = 0; i < questions.length; i++){
+    var q = questions[i];
+    if (ch !== "all" && String(q.chapter) !== String(ch)) continue;
+    if (!hasAnswerRecord(q.qid)) continue;
+    var it = PROG[q.qid];
+    var keep = stripAnswerFields(it);
+    if (keep.fav || keep.doubt || keep.diff) PROG[q.qid] = keep; else delete PROG[q.qid];
+    removed++;
+  }
+  saveProgress(PROG);
+  if (state.cur && (ch === "all" || String(state.cur.chapter) === String(ch))){
+    if (!hasAnswerRecord(state.cur.qid)) startQuestion(state.cur);
+  } else if (!state.cur){
+    renderQuiz();
+  } else {
+    renderQNav(); paintQNav();
+  }
+  refreshHeader(); renderSide();
+  if (typeof renderHome === "function") renderHome();
+  if (typeof renderStats === "function") renderStats();
+  return removed;
+}
+function openClearChapter(){
+  if ($("ccMask")) return;
+  var stats = {}, total = 0;
+  questions.forEach(function(q){
+    if (hasAnswerRecord(q.qid)){ stats[q.chapter] = (stats[q.chapter] || 0) + 1; total++; }
+  });
+  var chapters = (KP && KP.chapters && KP.chapters.length) ? KP.chapters.slice() : [];
+  if (!chapters.length){
+    var nums = {};
+    questions.forEach(function(q){ if (q.chapter != null) nums[q.chapter] = 1; });
+    chapters = Object.keys(nums).sort(function(a,b){ return Number(a) - Number(b); }).map(function(c){ return {chapter:c, title:""}; });
+  }
+  var subjName = SUBJECT === "guanli" ? "一建管理" : "一建通信实务";
+  var m = document.createElement("div");
+  m.className = "mask"; m.id = "ccMask";
+  var rows = chapters.map(function(c){
+    var n = stats[c.chapter] || 0;
+    return '<button type="button" class="cc-row" data-cc-ch="' + esc(String(c.chapter)) + '"' + (n ? '' : ' disabled') + '>' +
+      '<span class="cc-t"><b>第 ' + esc(String(c.chapter)) + ' 章</b> ' + esc(c.title || "") + '<small>' + (n ? ("已答 " + n + " 题") : "暂无答题记录") + '</small></span>' +
+      '<span class="cc-act">' + (n ? "清空本章" : "—") + '</span></button>';
+  }).join("");
+  m.innerHTML = '<div class="sheet cc-sheet"><h3>按章节清空答题记录</h3>' +
+    '<div class="cc-tip">当前题库：' + esc(subjName) + '。只清空该章作答、错题和复习安排；收藏、有疑问、已标简单会保留，其他章节不受影响。</div>' +
+    '<div id="ccList">' + (rows || '<div class="empty">暂无章节</div>') + '</div>' +
+    '<button type="button" class="op risk" id="ccAll"' + (total ? '' : ' disabled') + '>清空本专业全部答题记录（' + total + ' 题）</button>' +
+    '<button type="button" class="close" id="ccClose">关闭</button></div>';
+  document.body.appendChild(m);
+  function close(){ m.remove(); }
+  m.onclick = function(e){ if (e.target === m) close(); };
+  $("ccClose").onclick = close;
+  $("ccList").onclick = function(e){
+    var b = e.target && e.target.closest ? e.target.closest(".cc-row") : null;
+    if (!b || b.disabled) return;
+    var ch = b.getAttribute("data-cc-ch");
+    var n = stats[ch] || 0;
+    if (!n) return;
+    if (!confirm("清空第 " + ch + " 章的 " + n + " 条答题记录？\n收藏、有疑问、已标简单会保留；此操作无法恢复。")) return;
+    clearChapterRecords(ch);
+    close();
+    alert("已清空第 " + ch + " 章的 " + n + " 条答题记录。");
+  };
+  $("ccAll").onclick = function(){
+    var n = total; if (!n) return;
+    if (!confirm("清空当前题库全部 " + n + " 条答题记录？\n收藏、有疑问、已标简单会保留；此操作无法恢复。")) return;
+    clearChapterRecords("all");
+    close();
+    alert("已清空当前题库全部 " + n + " 条答题记录。");
+  };
+}
+function restoreAnswerIfAny(q){
+  var it = PROG[q.qid];
+  if (!it || !it.last_result || !it.last_date) return;
+  if (q.type === "case"){
+    var inp = $("caseInput");
+    if (inp && it.last_text) inp.value = it.last_text;
+    state.answered = true; state.restored = true;
+    var full = q.score_full || 10;
+    var sc = Number(it.last_score); if (!isFinite(sc)) sc = 0;
+    renderResult(q, {score: sc, full: full});
+    return;
+  }
+  var keys = Object.keys(q.options || {}).map(function(k){ return k.toUpperCase(); });
+  var picked = String(it.last_choice || "").toUpperCase().split("").filter(function(k){ return keys.indexOf(k) >= 0; });
+  if (!picked.length) return;
+  state.picked = new Set(picked);
+  var r = judge(q);
+  var ls = Number(it.last_score);
+  if (isFinite(ls)) r.score = ls;
+  state.answered = true; state.restored = true;
+  renderResult(q, r);
+}
 function startQuestion(q){
-  state.cur = q; state.picked = new Set(); state.answered = false; state.t0 = Date.now();
+  state.cur = q; state.picked = new Set(); state.answered = false; state.restored = false; state.t0 = Date.now();
   savePos(q);
-  renderQuestion(); renderQNav(); syncPrevBtn();
+  renderQuestion();
+  if (!V3.recite) restoreAnswerIfAny(q);
+  renderQNav(); syncPrevBtn();
 }
 
 /* ===== 题目导航（答题卡） ===== */
@@ -2224,6 +2356,7 @@ function submit(){
   const q = state.cur;
   if (q.type === "case") {
     const full = q.score_full || 10;
+    var ci = $("caseInput"); if (ci) state.caseText = ci.value;
     $("caseAnswer").innerHTML = q.answer ? mdToHtml(q.answer) : "（题库未收录参考答案）";
     if (q._img){ const im = document.createElement("img"); im.src = q._img; im.style.cssText = FIG_CSS; $("caseAnswer").appendChild(im); }
     else if (q.figure){ $("caseAnswer").appendChild(figImg(q.figure)); }
@@ -2248,7 +2381,9 @@ function commitCaseScore(){
   const full = q.score_full || 10;
   const val = Math.max(0, Math.min(full, parseFloat($("caseScore").value) || 0));
   record(q, val, full);
-  state.answered = true;
+  var caseText = $("caseInput") ? $("caseInput").value : (state.caseText || "");
+  if (caseText) { PROG[q.qid].last_text = caseText; saveProgress(PROG); }
+  state.answered = true; state.restored = false;
   renderResult(q, {score: val, full: full});
   renderSide(); refreshHeader(); paintQNav();
 }
@@ -2296,9 +2431,12 @@ function renderResult(q, r){
   const compare = q.compare ? `<table><colgroup><col style="width:29%"><col style="width:71%"></colgroup><tr><th>同类项</th><th>判别</th></tr>${q.compare.split("；").filter(Boolean).map(s=>`<tr><td>${esc(s)}</td><td></td></tr>`).join("")}</table>` : "";
   const memo = q.memory ? `<div class="memo"><p>${esc(q.memory)}</p></div>` : `<p style="color:var(--muted)">本题尚未生成巧记，可在对话里让 AI 补写后用 enrich 写回题库，或直接在题库 JSON 里补 memory 字段。</p>`;
   const cmp = q.compare ? `<p style="margin:0">${esc(q.compare)}</p>` : `<p style="color:var(--muted)">本题尚未生成平行对比。</p>`;
+  const restoredNow = !!state.restored;
+  const prevDate = (PROG[q.qid] || {}).last_date || "";
   $("qResult").innerHTML = `
     <div class="verdict"><span class="${cls}"><b>${word}</b></span>
-      <span>${q.type === "case" ? "自评 " + r.score + " / " + r.full + " 分" : "你的答案 " + esc(Array.from(state.picked).sort().join(" ")||"—") + " ／ 正确 " + esc(key) + " ／ 得分 " + r.score + " / " + r.full}</span></div>
+      <span>${q.type === "case" ? "自评 " + r.score + " / " + r.full + " 分" : "你的答案 " + esc(Array.from(state.picked).sort().join(" ")||"—") + " ／ 正确 " + esc(key) + " ／ 得分 " + r.score + " / " + r.full}</span>
+      ${restoredNow ? `<span class="prevnote">上次作答 ${esc(prevDate)}</span><button type="button" class="btn sm" id="btnRedoQ">重做本题</button>` : ""}</div>
     ${caseBlock}
     <div class="block"><div class="lab">解析</div><div>${mdToHtml(q.analysis || "—")}</div>
       ${q._img_analysis ? `<img src="${q._img_analysis}" alt="原卷表格" style="${FIG_CSS}">` : (q.analysis_figure ? `<img data-fig="${q.analysis_figure}" src="${FIG_PH}" alt="原卷表格" style="${FIG_CSS}">` : "")}
@@ -2315,7 +2453,8 @@ function renderResult(q, r){
   $("qResult").hidden = false;
   $("btnSubmit").hidden = true;
   $("btnNextBtn").hidden = false;
-  $("qHint").textContent = "回车进入下一题";
+  $("qHint").textContent = restoredNow ? "这里是上次答题记录；要重新作答点「重做本题」，否则回车进入下一题" : "回车进入下一题";
+  var rb = $("btnRedoQ"); if (rb) rb.onclick = redoCurrent;
 }
 
 
@@ -2491,6 +2630,7 @@ function openSettings(){
     '<button class="op" id="opExport">导出进度（换设备/备份用）</button>' +
     '<button class="op" id="opImport">导入进度</button>' +
     '<button class="op" id="opBank">导入题库 JSON / CSV</button>' +
+    '<button class="op" id="opClearChapter">按章节清空答题记录</button>' +
     '<button class="op risk" id="opReset">清空全部作答进度</button>' +
     '<button class="close" id="opClose">关闭</button></div>';
   document.body.appendChild(m);
@@ -2526,6 +2666,7 @@ function openSettings(){
   $("opExport").onclick = function(){ close(); $("btnExport").click(); };
   $("opImport").onclick = function(){ close(); $("btnImport").click(); };
   $("opBank").onclick = function(){ close(); $("btnImportBank").click(); };
+  $("opClearChapter").onclick = function(){ close(); openClearChapter(); };
   $("opReset").onclick = function(){ close(); $("btnReset").click(); };
 }
 
@@ -2949,7 +3090,7 @@ function v3LogAnswer(good){
     V3.recite = !V3.recite;
     rb.classList.toggle("on", V3.recite);
     rb.textContent = V3.recite ? "背题模式 · 已开启" : "背题模式 · 直接看解析";
-    if (state.cur){ renderQuestion(); }
+    if (state.cur){ startQuestion(state.cur); }
     else {
       var h = document.getElementById("qHint");
       if (h) h.textContent = V3.recite ? "背题模式已开：点「开始」，直接看答案与解析" : "背题模式已关：正常作答";
@@ -3115,10 +3256,11 @@ $("fileBank").onchange = e => {
   r.readAsText(f, "utf-8"); e.target.value="";
 };
 $("btnReset").onclick = ()=>{
-  if (!confirm("清空全部作答进度？题库不受影响。")) return;
-  PROG = {}; saveProgress(PROG); state.cur=null; state.answered=false; clearPos();
-  refreshHeader(); renderQuiz(); renderStats();
+  if (!confirm("清空全部作答进度和标记？题库不受影响。")) return;
+  PROG = {}; saveProgress(PROG); state.cur=null; state.answered=false; state.restored=false; clearPos();
+  refreshHeader(); renderQuiz(); renderStats(); if (typeof renderHome === "function") renderHome();
 };
+if ($("btnClearChapter")) $("btnClearChapter").onclick = openClearChapter;
 
 document.querySelector('.chap[data-chap="all"]').onclick = ()=>{
   state.chapter="all"; state.cur=null; state.answered=false; clearPos();
