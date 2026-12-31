@@ -403,7 +403,9 @@ body.night .rcopt.ok{background:#16301F}
 .qn:hover{border-color:#2F6BC4;background:#F3F6FB}
 .qn.ok{background:#2E7D5B;border-color:#27664A;color:#fff}
 .qn.bad{background:#B4534A;border-color:#9C4640;color:#fff}
+.qn.easy{background:#2E9D5B;border-color:#217A45;color:#fff}
 .qn.cur{outline:2px solid #2F6BC4;outline-offset:1px;background:#fff;color:#2F6BC4;font-weight:700}
+.qn.easy.cur{background:#2E9D5B;color:#fff}
 .navbtn{display:none;flex:0 0 auto;align-items:center;gap:4px;border:1px solid #D6D2C6;background:#F3F1E8;color:#4A4F4A;border-radius:4px;font-size:12px;padding:4px 9px;cursor:pointer;white-space:nowrap}
 .navbtn:active{background:#E9E6DC}
 .qnav-mask{display:none}
@@ -648,7 +650,7 @@ body.night .rcopt.ok{background:#16301F}
     <div class="qnav-mask" id="qnavMask"></div>
     <aside class="qnav" id="qnav">
       <div class="qnav-hd"><b>题目导航</b><span id="qnavCount">—</span><button class="qnav-x" id="btnQnavClose" title="收起">✕</button></div>
-      <div class="qnav-tip">点方块直接跳到那道题：绿=做过且对，红=做过且错，灰=还没做，蓝框=当前题</div>
+      <div class="qnav-tip">点方块直接跳到那道题：绿=已完成（做过且对或标为简单），红=做过且错，灰=还没做，蓝框=当前题</div>
       <div class="qnav-grid" id="qnavGrid"></div>
     </aside>
   </section>
@@ -1557,13 +1559,16 @@ function byQid(a,b){
     || ((parseInt(String(a.qid).split("-").pop(),10)||0) - (parseInt(String(b.qid).split("-").pop(),10)||0));
 }
 
-function pool(){
+function pool(includeEasy){
   var arr = questions.slice();
   if (state.chapter !== "all") arr = arr.filter(function(q){ return q.chapter === Number(state.chapter); });
   if (state.type !== "all" && state.type) arr = arr.filter(function(q){ return q.type === state.type; });
   var m = state.mode || "order";
   if (m === "easy") arr = arr.filter(function(q){ return isEasy(q.qid); });
-  else arr = arr.filter(function(q){ return !isEasy(q.qid); });
+  else {
+    var keepEasy = !!includeEasy && (m === "order" || m === "real" || m === "random" || m === "paper" || m === "kw");
+    if (!keepEasy) arr = arr.filter(function(q){ return !isEasy(q.qid); });
+  }
   var base = arr.slice();
   if (m === "wrong") arr = arr.filter(function(q){ var p = PROG[q.qid] || {}; return v3IsWrong(p); });
   if (m === "doubt") arr = arr.filter(function(q){ var p = PROG[q.qid] || {}; return p.doubt; });
@@ -1748,7 +1753,7 @@ function paintQMap(){
 }
 function jumpTo(q){
   if (!q) return;
-  var p = pool();
+  var p = pool(true);
   if (!p.some(function(x){ return x.qid === q.qid; })){
     state.chapter = "all";
     renderSide();
@@ -1846,7 +1851,7 @@ function qnavLocate(q){
 }
 function renderQNav(){
   var host = $("qnavGrid"); if (!host) return;
-  var p = pool();
+  var p = pool(true);
   var key = qnavKeyOf(p);
   if (key !== QNAV_KEY){
     QNAV_KEY = key; QNAV_POOL = p;
@@ -1864,7 +1869,7 @@ function renderQNav(){
     }
     QNAV_GROUPS = groups;
     host.innerHTML = out.join("");
-    var c = $("qnavCount"); if (c) c.textContent = "可选 " + p.length + " 题 · " + groups.length + " 组";
+    var c = $("qnavCount"); if (c) c.textContent = "共 " + p.length + " 题 · " + groups.length + " 组";
   } else {
     QNAV_POOL = p;
   }
@@ -1872,14 +1877,15 @@ function renderQNav(){
 }
 function paintQNav(){
   var host = $("qnavGrid"); if (!host) return;
-  var p = QNAV_POOL || pool();
+  var p = QNAV_POOL || pool(true);
   var curId = state.cur && state.cur.qid;
   var nodes = host.querySelectorAll(".qn");
   for (var n = 0; n < nodes.length; n++){
     var q = p[+nodes[n].getAttribute("data-i")]; if (!q) continue;
     var it = PROG[q.qid] || {};
     var cls = "qn";
-    if (it.last_result === "correct") cls += " ok";
+    if (isEasy(q.qid)) cls += " easy";
+    else if (it.last_result === "correct") cls += " ok";
     else if (it.last_result === "wrong") cls += " bad";
     if (q.qid === curId) cls += " cur";
     if (nodes[n].className !== cls) nodes[n].className = cls;
@@ -1894,9 +1900,16 @@ function pickNext(){
     if (h) h.textContent = "当前范围没有可刷的题（标为简单的题已自动跳过）";
     return;
   }
-  const idx = p.findIndex(q=>q.qid === (state.cur && state.cur.qid));
-  const rest = p.slice(idx+1).filter(q=>!isDoneQ(q.qid));
-  const target = rest[0] || p[(idx+1) % p.length] || p[0];
+  const cur = state.cur;
+  const idx = p.findIndex(q=>q.qid === (cur && cur.qid));
+  let target;
+  if (idx >= 0){
+    const rest = p.slice(idx+1).filter(q=>!isDoneQ(q.qid));
+    target = rest[0] || p[(idx+1) % p.length] || p[0];
+  } else {
+    const after = cur ? p.filter(q=>byQid(q, cur) > 0 && !isDoneQ(q.qid)) : [];
+    target = after[0] || p.find(q=>!isDoneQ(q.qid)) || p[0];
+  }
   startQuestion(target);
 }
 
