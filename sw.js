@@ -1,5 +1,5 @@
 /* 一建通信刷题器 · 离线缓存（加密题库版） */
-const CACHE = "yjt-tongxin-v36";
+const CACHE = "yjt-tongxin-v37";
 const ASSET = "yjt-assets-v1";
 const CORE = ["index.html", "manifest.webmanifest", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png", "revoked.js"];
 

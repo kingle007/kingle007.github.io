@@ -2054,15 +2054,9 @@ function renderResult(q, r){
       <div class="meta">下次复习 <span class="big">${esc((PROG[q.qid]||{}).next_review || "—")}</span>
         · 间隔 <b>${(PROG[q.qid]||{}).interval_days || 0}</b> 天
         · 记忆稳定度 ${(PROG[q.qid]||{}).S || "—"}
-        · 难度 ${(PROG[q.qid]||{}).D || "—"} / 10
+        · 记忆难度 ${(PROG[q.qid]||{}).D || "—"} / 10
         · 累计复习 ${(PROG[q.qid]||{}).reps || 0} 次，忘 ${(PROG[q.qid]||{}).lapses || 0} 次</div>
-      <div class="row" id="gradeRow">
-        <span style="font-size:12.5px;color:var(--muted)">判错了？手动改判：</span>
-        <button class="gbtn" data-g="1">忘了</button>
-        <button class="gbtn" data-g="2">困难</button>
-        <button class="gbtn" data-g="3">良好</button>
-        <button class="gbtn" data-g="4">简单</button>
-      </div></div>`;
+      </div>`;
   $("qResult").hidden = false;
   $("btnSubmit").hidden = true;
   $("btnNextBtn").hidden = false;
