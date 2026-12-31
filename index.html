@@ -2249,7 +2249,7 @@ function renderQNav(){
       for (var j = 0; j < g.it.length; j++){
         var it = g.it[j];
         var label = j + 1;
-        out.push('<button class="qn" data-i="' + it.i + '" title="' + qnEsc((it.q.qid || "") + " · " + (it.q.source || "")) + '">' + label + '</button>');
+        out.push('<button class="qn" data-i="' + it.i + '" title="第 ' + label + ' 题">' + label + '</button>');
       }
       out.push('</div></div>');
     }
@@ -2312,8 +2312,8 @@ function renderQuestion(){
   $("qReal").className = "tag " + (q.is_real ? "real" : "mock");
   var loc = qnavLocate(q);
   var tail = " ／ 第" + q.chapter + "章 " + q.section + (q.score_full ? " ／ 满分 " + q.score_full + " 分" : "");
-  $("qSource").textContent = loc ? (loc.name + " · 第 " + loc.label + " 题（共 " + loc.total + "）" + tail) : ((q.source || q.qid) + tail);
-  try { $("qSource").title = (q.source || "") + (q.locator ? " ｜ " + q.locator : ""); } catch(e){}
+  $("qSource").textContent = loc ? (loc.name + " · 第 " + loc.label + " 题（共 " + loc.total + "）" + tail) : ("第" + q.chapter + "章 " + q.section + tail);
+  try { $("qSource").title = "第" + q.chapter + "章 " + q.section; } catch(e){}
   $("qStem").innerHTML = mdToHtml(q.stem);
   if (q._img_stem){ const im = document.createElement("img"); im.src = q._img_stem; im.style.cssText = FIG_CSS; $("qStem").appendChild(im); }
   else if (q.figure_stem){ $("qStem").appendChild(figImg(q.figure_stem)); }
@@ -2452,7 +2452,7 @@ function renderResult(q, r){
     ${caseBlock}
     <div class="block"><div class="lab">解析</div><div>${mdToHtml(q.analysis || "—")}</div>
       ${q._img_analysis ? `<img src="${q._img_analysis}" alt="原卷表格" style="${FIG_CSS}">` : (q.analysis_figure ? `<img data-fig="${q.analysis_figure}" src="${FIG_PH}" alt="原卷表格" style="${FIG_CSS}">` : "")}
-      <p style="color:var(--muted);font-size:12.5px;margin-top:6px">定位：${esc(q.locator || "—")}。条文与数值请回教材复核。</p></div>
+      <p style="color:var(--muted);font-size:12.5px;margin-top:6px">条文与数值请以教材为准。</p></div>
     <div class="block"><div class="lab">巧记</div>${memo}</div>
     <div class="block"><div class="lab">平行对比</div>${cmp}</div>
     <div class="block fsrs"><div class="lab">记忆安排（FSRS）</div>
@@ -2937,10 +2937,10 @@ function renderMe(){
 
 function renderBank(){
   $("bankTable").innerHTML = `<table><colgroup><col style="width:9%"><col style="width:8%"><col style="width:9%"><col style="width:46%"><col style="width:14%"><col style="width:14%"></colgroup>
-    <tr><th>题型</th><th>章</th><th>节</th><th>题干</th><th>来源</th><th>状态</th></tr>
+    <tr><th>题型</th><th>章</th><th>节</th><th>题干</th><th>真题年份</th><th>状态</th></tr>
     ${questions.slice().sort(byQid).map(q=>{
       const st = PROG[q.qid] ? (PROG[q.qid].last_result==="correct"?'<span class="pill good">已练·对</span>':'<span class="pill none">已练·错</span>') : '<span class="pill">未练</span>';
-      return `<tr class="bankrow" data-qid="${q.qid}"><td class="c">${TYPE_NAME[q.type]}</td><td class="c">${q.chapter}</td><td class="c">${q.section}</td><td>${esc(q.stem.slice(0,52))}</td><td>${q.is_real ? esc(q.source||q.qid) : "—"}</td><td>${st}</td></tr>`;}).join("")}
+      return `<tr class="bankrow" data-qid="${q.qid}"><td class="c">${TYPE_NAME[q.type]}</td><td class="c">${q.chapter}</td><td class="c">${q.section}</td><td>${esc(q.stem.slice(0,52))}</td><td>${q.is_real ? esc(q.real_year ? q.real_year + " 真题" : "真题") : "—"}</td><td>${st}</td></tr>`;}).join("")}
   </table>`;
   bindRows($("bankTable"));
 }
@@ -3151,7 +3151,7 @@ function v3RenderRecite(q){
   $("qResult").innerHTML = '<div class="recbar">背题模式：不答题，直接看答案与解析；回车进入下一题</div>' +
     ansBlock +
     '<div class="block"><div class="lab">解析</div><div>' + mdToHtml(q.analysis || "—") + imgHtml(src, "原卷表格") +
-    '<p style="color:var(--muted);font-size:12.5px;margin-top:6px">定位：' + esc(q.locator || "—") + '。条文与数值请回教材复核。</p></div></div>' +
+    '<p style="color:var(--muted);font-size:12.5px;margin-top:6px">条文与数值请以教材为准。</p></div></div>' +
     '<div class="block"><div class="lab">巧记</div>' + memo + '</div>' +
     '<div class="block"><div class="lab">平行对比</div>' + cmp + '</div>' + fbBlockHtml(q);
   $("qResult").hidden = false;
