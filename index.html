@@ -1628,7 +1628,8 @@ function renderSide(){
   }).join("");
   $("chapList").querySelectorAll("[data-chap]").forEach(b=>b.onclick=()=>{state.chapter=b.dataset.chap; state.cur=null; state.answered=false; renderSide(); renderQuiz();});
   $("chapList").querySelectorAll("[data-sect]").forEach(b=>b.onclick=()=>{
-    const sec = b.dataset.sect; const q = questions.find(x=>x.section===sec && !isEasy(x.qid));
+    const sec = b.dataset.sect;
+    const q = questions.filter(function(x){ return String(x.section) === String(sec) && !isEasy(x.qid); }).sort(byQid)[0];
     if(!q) return; state.chapter = String(q.chapter); state.cur = null; renderSide(); renderQuiz(); startQuestion(q);
     if (window.closeSide) closeSide();
   });
